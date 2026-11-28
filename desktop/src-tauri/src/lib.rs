@@ -621,7 +621,7 @@ pub fn run() {
                 #[cfg(target_os = "macos")]
                 tauri::RunEvent::Reopen { has_visible_windows, .. } => {
                     log::info!("reopen requested (visible windows: {})", has_visible_windows);
-                    if !has_visible_windows {
+                    if !has_visible_windows && !widget::engaged(app) {
                         show_main(app);
                     }
                 }

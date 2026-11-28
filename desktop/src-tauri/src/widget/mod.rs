@@ -102,6 +102,7 @@ pub struct WidgetState {
     /// Ignore focus-loss until this instant (opening the panel briefly blurs).
     grace_until: Mutex<Instant>,
     opened_gen: AtomicU64,
+    last_open: Mutex<Instant>,
     /// What the poller last saw in another app (roles and sizes only), for Settings.
     last_seen: Mutex<String>,
 }
@@ -116,6 +117,7 @@ impl WidgetState {
             target: Mutex::new(None),
             grace_until: Mutex::new(Instant::now()),
             opened_gen: AtomicU64::new(0),
+            last_open: Mutex::new(Instant::now() - Duration::from_secs(60)),
             last_seen: Mutex::new(String::new()),
         }
     }
@@ -308,6 +310,15 @@ pub fn init(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
     Ok(())
 }
 
+/// True while the widget panel is open or just was. Opening it activates the app, which
+/// macOS reports as a "reopen"; that must not also pop up the main window.
+pub fn engaged(app: &AppHandle) -> bool {
+    let Some(st) = app.try_state::<WidgetState>() else { return false };
+    st.expanded.load(Ordering::Relaxed)
+        || st.busy.load(Ordering::Relaxed)
+        || st.last_open.lock().unwrap().elapsed() < Duration::from_secs(3)
+}
+
 /// Called from the window-event hook when the widget window loses focus.
 pub fn on_blur(app: &AppHandle) {
     let st = state(app);
@@ -346,6 +357,7 @@ pub fn widget_expand(app: AppHandle) {
 
     st.expanded.store(true, Ordering::SeqCst);
     st.opened_gen.fetch_add(1, Ordering::SeqCst);
+    *st.last_open.lock().unwrap() = Instant::now();
     *st.grace_until.lock().unwrap() = Instant::now() + Duration::from_millis(700);
     let scr = screen_for(&w, (f.rect.x, f.rect.y));
     let (x, y) = place_open(f.rect, OPEN.0 - 24.0, OPEN.1 - 24.0, scr);
