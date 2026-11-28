@@ -6,6 +6,7 @@ mod history;
 mod monitor;
 mod quick;
 mod settings;
+mod widget;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -83,7 +84,7 @@ fn create_toast_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 }
 
 /// Show a small toast near the top-right of the primary monitor.
-fn toast(app: &AppHandle, message: &str, undo: bool) {
+pub(crate) fn toast(app: &AppHandle, message: &str, undo: bool) {
     let Some(w) = app.get_webview_window("toast") else {
         log::warn!("toast window missing; message dropped");
         return;
@@ -537,11 +538,22 @@ pub fn run() {
             set_debug_logging,
             set_energy_params,
             export_history,
+            widget::widget_status,
+            widget::set_widget_enabled,
+            widget::request_accessibility,
+            widget::widget_expand,
+            widget::widget_collapse,
+            widget::widget_insert,
             check_update,
             install_update
         ])
         .on_window_event(|window, event| {
             // Closing the main window hides it; the app keeps running in the tray.
+            if window.label() == "widget" {
+                if let WindowEvent::Focused(false) = event {
+                    widget::on_blur(window.app_handle());
+                }
+            }
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
@@ -561,6 +573,7 @@ pub fn run() {
             app.manage(monitor::Monitor::new(&data_dir));
             monitor::spawn(handle.clone());
             create_toast_window(&handle)?;
+            widget::init(&handle, settings::load(&settings_path(&handle)).widget_enabled)?;
             build_tray(&handle)?;
 
             let accel = settings::load(&settings_path(&handle)).shortcut;

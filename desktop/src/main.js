@@ -13,6 +13,7 @@ let lastOptimized = '';
 let debounceId = null;
 let copyTimer = null;
 
+if (navigator.platform.toUpperCase().includes('MAC')) document.documentElement.classList.add('mac');
 $('kbd').textContent = navigator.platform.toUpperCase().includes('MAC') ? '⌘↵' : 'Ctrl+↵';
 
 // Same conversions and rounding as the extension's lib/optimizer-ui.js.
@@ -109,6 +110,53 @@ if (tauri) {
     catch (err) { e.target.checked = !e.target.checked; }
   });
 
+  // Floating widget: toggle, permission status, first-run banner.
+  const wToggle = $('widget-toggle'), wStatus = $('widget-status'), wGrant = $('widget-grant');
+  const wRecheck = $('widget-recheck'), wHint = $('widget-hint'), wBanner = $('widget-banner');
+  async function refreshWidget() {
+    let st;
+    try { st = await invoke('widget_status'); } catch (_) { return; }
+    wToggle.checked = st.enabled;
+    wToggle.disabled = !st.supported;
+    wStatus.className = 'perm';
+    wGrant.hidden = wRecheck.hidden = true;
+    if (!st.supported) {
+      wStatus.textContent = 'Not available on this system yet.';
+    } else if (st.trusted) {
+      wStatus.classList.add('ok');
+      wStatus.textContent = st.enabled ? 'Ready. The widget appears next to text boxes.' : 'Off.';
+      wHint.hidden = true;
+    } else {
+      wStatus.classList.add('warn');
+      wStatus.textContent = 'Needs Accessibility access to see which text box you are typing in.';
+      wGrant.hidden = wRecheck.hidden = false;
+    }
+    const dismissed = localStorage.getItem('widget-banner-dismissed') === '1';
+    wBanner.hidden = !(st.supported && st.enabled && !st.trusted && !dismissed);
+  }
+  wToggle.addEventListener('change', async () => {
+    try { await invoke('set_widget_enabled', { enabled: wToggle.checked }); } catch (_) { wToggle.checked = !wToggle.checked; }
+    refreshWidget();
+  });
+  async function grant() {
+    await invoke('request_accessibility');
+    wHint.hidden = false;
+    wHint.textContent = IS_MAC
+      ? 'In System Settings → Privacy & Security → Accessibility, turn on EcoPrompt, then come back here. If it does not work right away, quit and reopen EcoPrompt.'
+      : '';
+  }
+  wGrant.addEventListener('click', grant);
+  wRecheck.addEventListener('click', refreshWidget);
+  $('widget-banner-grant').addEventListener('click', () => {
+    localStorage.setItem('widget-banner-dismissed', '1');
+    wBanner.hidden = true;
+    window.ecoSelectTab?.('tab-settings');
+    grant();
+  });
+  document.addEventListener('settings-shown', refreshWidget);
+  window.addEventListener('focus', refreshWidget);
+  refreshWidget();
+
   // Updates: only when the user clicks. Never automatic.
   const updMsg = $('upd-msg'), updCheck = $('upd-check'), updInstall = $('upd-install');
   const updSay = (t, error = false) => { updMsg.textContent = t; updMsg.classList.toggle('error', error); };
@@ -129,7 +177,7 @@ if (tauri) {
   });
 
   listen('shortcut-error', (e) => {
-    $('settings').open = true;
+    window.ecoSelectTab?.('tab-settings');
     say(e.payload, true);
   });
 

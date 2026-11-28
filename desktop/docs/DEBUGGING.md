@@ -68,3 +68,13 @@ Open it with **Cmd/Ctrl+Shift+D** in the main window. It shows the app version, 
 - **`releases/latest` can return a non-desktop release** if the extension ever publishes one here. The download page lists releases and picks the newest published `desktop-v*`.
 - **Rust edition 2024 reserves `gen`** as a keyword; don't use it as an identifier.
 - **BSD `sed` (macOS) has no `\b`.** Use Python or `perl` for word-boundary edits in scripts.
+
+## Floating widget
+
+| Symptom | First thing to check | Likely fix |
+|---|---|---|
+| Widget never appears (Mac) | Settings → Floating widget: does it say "Needs Accessibility access"? | Grant EcoPrompt in System Settings → Privacy & Security → Accessibility. Ad-hoc signed builds get a new identity on every update, so the grant may need redoing (remove EcoPrompt from the list, add it again) |
+| Appears in some apps, not others | Does the app expose a text field to accessibility? | Chromium/Electron apps are switched on automatically (`AXManualAccessibility`); native fields work; custom-drawn editors (some games, terminals) do not expose a field |
+| Widget over the address bar / search box | Field description | `mac.rs` skips fields whose description contains "address" or "search"; extend it |
+| Insert only copies | Log line "widget insert fell back to clipboard" | Target app did not come to the front in time, or Accessibility is missing (needed to send the paste) |
+| Try without a real text field | n/a | `ECOPROMPT_WIDGET_RECT="500,400,520,120" ECOPROMPT_WIDGET_AUTOOPEN=1 ./target/debug/desktop` |

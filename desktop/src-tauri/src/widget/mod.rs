@@ -1,0 +1,483 @@
+//! Floating widget: a small always-on-top button that sits next to the text box the
+//! user is typing in (in any app). Click it to open a mini optimizer, then insert the
+//! result back into the text box.
+//!
+//! How it works: a poller thread asks the OS accessibility API (macOS Accessibility,
+//! Windows UI Automation) for the focused text field of the frontmost app, ~3x per
+//! second, and moves the widget window to its corner. Insert = put the text on the
+//! clipboard, re-activate the target app, send Ctrl/Cmd+V, restore the clipboard.
+//!
+//! Privacy rules (tests and review enforce them): never show on password fields, never
+//! log text read from or written to other apps (lengths only), read a field's contents
+//! only when the user opens the widget.
+
+use serde::Serialize;
+use serde_json::json;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, AtomicU64, Ordering},
+};
+use std::time::{Duration, Instant};
+use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, PhysicalPosition, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+
+#[cfg(target_os = "macos")]
+mod mac;
+#[cfg(target_os = "macos")]
+use mac as os;
+#[cfg(target_os = "windows")]
+mod win;
+#[cfg(target_os = "windows")]
+use win as os;
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+mod other;
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+use other as os;
+
+/// Collapsed button window (button + room for its shadow) and the open panel.
+const COLLAPSED: (f64, f64) = (48.0, 48.0);
+const OPEN: (f64, f64) = (404.0, 408.0);
+const MARGIN: f64 = 8.0;
+const POLL: Duration = Duration::from_millis(300);
+/// The field must be gone this many polls in a row before the widget hides (no flicker).
+const MISS_LIMIT: u32 = 3;
+const MIN_FIELD_W: f64 = 160.0;
+const MIN_FIELD_H: f64 = 22.0;
+/// How long the original clipboard is kept before the pasted text is replaced by it again.
+const CLIPBOARD_RESTORE: Duration = Duration::from_millis(900);
+const MAX_PREFILL_CHARS: usize = 20_000;
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Field {
+    pub rect: Rect,
+    pub secure: bool,
+    pub pid: i64,
+}
+
+// ── Geometry (pure, unit tested) ─────────────────────────────────────────────
+
+/// Where the collapsed button goes: inside the field's bottom-right corner, or centered
+/// vertically at the right end of a one-line field.
+pub fn place_collapsed(f: Rect, size: f64) -> (f64, f64) {
+    let x = f.x + f.w - size - MARGIN;
+    let y = if f.h < size + 8.0 { f.y + (f.h - size) / 2.0 } else { f.y + f.h - size - MARGIN };
+    (x, y)
+}
+
+/// Where the open panel goes: above the field if there is room, else below, aligned to
+/// the field's right edge, always fully on `screen`.
+pub fn place_open(f: Rect, w: f64, h: f64, screen: Rect) -> (f64, f64) {
+    let x = (f.x + f.w - w).clamp(screen.x + MARGIN, (screen.x + screen.w - w - MARGIN).max(screen.x + MARGIN));
+    let above = f.y - h - MARGIN;
+    let y = if above >= screen.y + MARGIN {
+        above
+    } else {
+        (f.y + f.h + MARGIN).min((screen.y + screen.h - h - MARGIN).max(screen.y + MARGIN))
+    };
+    (x, y)
+}
+
+/// A field is worth a widget when it is editable text, big enough, and not a password.
+pub fn usable(f: &Field) -> bool {
+    !f.secure && f.rect.w >= MIN_FIELD_W && f.rect.h >= MIN_FIELD_H
+}
+
+// ── State ────────────────────────────────────────────────────────────────────
+
+pub struct WidgetState {
+    enabled: AtomicBool,
+    expanded: AtomicBool,
+    visible: AtomicBool,
+    /// An insert is in flight: the poller leaves the window alone.
+    busy: AtomicBool,
+    target: Mutex<Option<Field>>,
+    /// Ignore focus-loss until this instant (opening the panel briefly blurs).
+    grace_until: Mutex<Instant>,
+    opened_gen: AtomicU64,
+}
+
+impl WidgetState {
+    pub fn new(enabled: bool) -> Self {
+        Self {
+            enabled: AtomicBool::new(enabled),
+            expanded: AtomicBool::new(false),
+            visible: AtomicBool::new(false),
+            busy: AtomicBool::new(false),
+            target: Mutex::new(None),
+            grace_until: Mutex::new(Instant::now()),
+            opened_gen: AtomicU64::new(0),
+        }
+    }
+}
+
+fn state(app: &AppHandle) -> tauri::State<'_, WidgetState> {
+    app.state::<WidgetState>()
+}
+
+// ── Window ───────────────────────────────────────────────────────────────────
+
+fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let b = WebviewWindowBuilder::new(app, "widget", WebviewUrl::App("widget.html".into()))
+        .title("EcoPrompt widget")
+        .inner_size(COLLAPSED.0, COLLAPSED.1)
+        .decorations(false)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .visible(false)
+        .focused(false)
+        .focusable(false)
+        .accept_first_mouse(true)
+        .shadow(false)
+        .visible_on_all_workspaces(true);
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    let b = b.transparent(true);
+    b.build()
+}
+
+fn to_pos(x: f64, y: f64) -> tauri::Position {
+    if os::PHYSICAL { PhysicalPosition::new(x, y).into() } else { LogicalPosition::new(x, y).into() }
+}
+fn to_size(w: f64, h: f64) -> tauri::Size {
+    if os::PHYSICAL { PhysicalSize::new(w, h).into() } else { LogicalSize::new(w, h).into() }
+}
+
+/// The monitor containing `p`, in the same units as `Rect`s (points on Mac, pixels on
+/// Windows); falls back to the first monitor.
+fn screen_for(w: &WebviewWindow, p: (f64, f64)) -> Rect {
+    let mons = w.available_monitors().unwrap_or_default();
+    let conv = |m: &tauri::Monitor| {
+        let s = if os::PHYSICAL { 1.0 } else { m.scale_factor() };
+        Rect { x: m.position().x as f64 / s, y: m.position().y as f64 / s, w: m.size().width as f64 / s, h: m.size().height as f64 / s }
+    };
+    let rects: Vec<Rect> = mons.iter().map(conv).collect();
+    rects
+        .iter()
+        .find(|r| p.0 >= r.x && p.0 < r.x + r.w && p.1 >= r.y && p.1 < r.y + r.h)
+        .or(rects.first())
+        .copied()
+        .unwrap_or(Rect { x: 0.0, y: 0.0, w: 1920.0, h: 1080.0 })
+}
+
+fn show_collapsed(app: &AppHandle, f: Field) {
+    let Some(w) = app.get_webview_window("widget") else { return };
+    let (x, y) = place_collapsed(f.rect, COLLAPSED.0 - 12.0);
+    let _ = w.set_size(to_size(COLLAPSED.0, COLLAPSED.1));
+    let _ = w.set_position(to_pos(x - 6.0, y - 6.0));
+    let st = state(app);
+    if !st.visible.swap(true, Ordering::SeqCst) {
+        let _ = w.show();
+        let _ = w.set_always_on_top(true);
+    }
+}
+
+fn hide(app: &AppHandle) {
+    let st = state(app);
+    if st.visible.swap(false, Ordering::SeqCst) {
+        if let Some(w) = app.get_webview_window("widget") {
+            let _ = w.hide();
+        }
+    }
+}
+
+// ── Poller ───────────────────────────────────────────────────────────────────
+
+/// Test hook: ECOPROMPT_WIDGET_RECT="x,y,w,h" pretends a text field is focused there.
+fn debug_field() -> Option<Field> {
+    let v = std::env::var("ECOPROMPT_WIDGET_RECT").ok()?;
+    let n: Vec<f64> = v.split(',').filter_map(|p| p.trim().parse().ok()).collect();
+    (n.len() == 4).then(|| Field { rect: Rect { x: n[0], y: n[1], w: n[2], h: n[3] }, secure: false, pid: 0 })
+}
+
+pub fn spawn(app: AppHandle) {
+    std::thread::Builder::new()
+        .name("widget-poller".into())
+        .spawn(move || poll_loop(app))
+        .ok();
+}
+
+fn poll_loop(app: AppHandle) {
+    let own = std::process::id() as i64;
+    let mut misses = 0u32;
+    let mut last: Option<Rect> = None;
+    loop {
+        std::thread::sleep(POLL);
+        let st = state(&app);
+        if !st.enabled.load(Ordering::Relaxed) || st.busy.load(Ordering::Relaxed) {
+            if !st.enabled.load(Ordering::Relaxed) {
+                hide(&app);
+                last = None;
+                std::thread::sleep(Duration::from_millis(700));
+            }
+            continue;
+        }
+        let dbg = debug_field();
+        if dbg.is_none() && !os::trusted() {
+            hide(&app);
+            last = None;
+            std::thread::sleep(Duration::from_millis(900));
+            continue;
+        }
+        if st.expanded.load(Ordering::Relaxed) {
+            // Position is frozen while the panel is open. If the user switched to another
+            // app (the panel never got, or lost, focus), close it.
+            if dbg.is_none() && Instant::now() > *st.grace_until.lock().unwrap() {
+                if let Some(pid) = os::front_pid() {
+                    if pid as i64 != own {
+                        collapse(&app);
+                    }
+                }
+            }
+            continue;
+        }
+        let found = match dbg {
+            Some(f) => Some(f),
+            None => match os::front_pid() {
+                Some(pid) if pid as i64 == own => {
+                    // The user went to EcoPrompt itself: no widget over our own windows.
+                    hide(&app);
+                    last = None;
+                    continue;
+                }
+                Some(pid) => os::focused_field(pid),
+                None => None,
+            },
+        };
+        match found.filter(usable) {
+            Some(f) => {
+                misses = 0;
+                *st.target.lock().unwrap() = Some(f);
+                if last != Some(f.rect) || !st.visible.load(Ordering::Relaxed) {
+                    show_collapsed(&app, f);
+                    last = Some(f.rect);
+                    // Test hook (only with ECOPROMPT_WIDGET_RECT): open the panel by itself.
+                    if dbg.is_some() && std::env::var("ECOPROMPT_WIDGET_AUTOOPEN").is_ok() {
+                        widget_expand(app.clone());
+                    }
+                }
+            }
+            None => {
+                misses += 1;
+                if misses >= MISS_LIMIT {
+                    hide(&app);
+                    last = None;
+                }
+            }
+        }
+    }
+}
+
+pub fn init(app: &AppHandle, enabled: bool) -> tauri::Result<()> {
+    app.manage(WidgetState::new(enabled));
+    create_window(app)?;
+    spawn(app.clone());
+    Ok(())
+}
+
+/// Called from the window-event hook when the widget window loses focus.
+pub fn on_blur(app: &AppHandle) {
+    let st = state(app);
+    if st.expanded.load(Ordering::Relaxed)
+        && !st.busy.load(Ordering::Relaxed)
+        && Instant::now() > *st.grace_until.lock().unwrap()
+    {
+        collapse(app);
+    }
+}
+
+// ── Open / close ─────────────────────────────────────────────────────────────
+
+fn collapse(app: &AppHandle) {
+    let st = state(app);
+    st.expanded.store(false, Ordering::SeqCst);
+    let Some(w) = app.get_webview_window("widget") else { return };
+    let _ = w.set_focusable(false);
+    let _ = app.emit_to("widget", "widget-close", ());
+    let target = *st.target.lock().unwrap();
+    match target {
+        Some(f) if st.enabled.load(Ordering::Relaxed) => show_collapsed(app, f),
+        _ => hide(app),
+    }
+}
+
+#[tauri::command]
+pub fn widget_expand(app: AppHandle) {
+    let st = state(&app);
+    let Some(w) = app.get_webview_window("widget") else { return };
+    let Some(f) = *st.target.lock().unwrap() else { return };
+    // Read the field's text now, before our own window takes focus.
+    let text = (f.pid != 0).then(|| os::field_text(f.pid as i32)).flatten().unwrap_or_default();
+    let text: String = text.chars().take(MAX_PREFILL_CHARS).collect();
+    log::info!("widget opened (prefill {} chars)", text.chars().count());
+
+    st.expanded.store(true, Ordering::SeqCst);
+    st.opened_gen.fetch_add(1, Ordering::SeqCst);
+    *st.grace_until.lock().unwrap() = Instant::now() + Duration::from_millis(700);
+    let scr = screen_for(&w, (f.rect.x, f.rect.y));
+    let (x, y) = place_open(f.rect, OPEN.0 - 24.0, OPEN.1 - 24.0, scr);
+    let _ = w.set_size(to_size(OPEN.0, OPEN.1));
+    let _ = w.set_position(to_pos(x - 12.0, y - 12.0));
+    let _ = w.set_focusable(true);
+    let _ = w.set_focus();
+    let _ = app.emit_to("widget", "widget-open", json!({ "text": text }));
+}
+
+#[tauri::command]
+pub fn widget_collapse(app: AppHandle) {
+    collapse(&app);
+}
+
+/// Put `text` into the field the widget was opened from. Falls back to leaving it on
+/// the clipboard when the target can't be reached. Returns "inserted" or "copied".
+#[tauri::command]
+pub async fn widget_insert(app: AppHandle, text: String, replace: bool) -> Result<String, String> {
+    let st = state(&app);
+    let target = (*st.target.lock().unwrap()).ok_or("The text box is gone.")?;
+    st.busy.store(true, Ordering::SeqCst);
+    log::info!("widget insert ({} chars, replace={replace})", text.chars().count());
+
+    let previous = app.clipboard().read_text().ok();
+    if let Err(e) = app.clipboard().write_text(text) {
+        st.busy.store(false, Ordering::SeqCst);
+        log::warn!("widget insert: clipboard write failed: {e}");
+        return Err("Couldn't use the clipboard.".into());
+    }
+    collapse(&app);
+
+    let app2 = app.clone();
+    let outcome = tauri::async_runtime::spawn_blocking(move || {
+        let ok = target.pid != 0 && os::activate(target.pid as i32) && wait_front(target.pid as i32);
+        let ok = ok && {
+            std::thread::sleep(Duration::from_millis(90));
+            os::send_paste(replace)
+        };
+        if ok {
+            std::thread::sleep(CLIPBOARD_RESTORE);
+            if let Some(prev) = previous {
+                let _ = app2.clipboard().write_text(prev);
+            }
+        }
+        ok
+    })
+    .await
+    .unwrap_or(false);
+    st.busy.store(false, Ordering::SeqCst);
+    if outcome {
+        Ok("inserted".into())
+    } else {
+        log::info!("widget insert fell back to clipboard");
+        crate::toast(&app, "Optimized text copied. Paste it with the usual shortcut.", false);
+        Ok("copied".into())
+    }
+}
+
+fn wait_front(pid: i32) -> bool {
+    for _ in 0..12 {
+        if os::front_pid() == Some(pid) {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
+}
+
+// ── Settings-facing commands ─────────────────────────────────────────────────
+
+#[derive(Serialize)]
+pub struct Status {
+    enabled: bool,
+    trusted: bool,
+    supported: bool,
+}
+
+#[tauri::command]
+pub fn widget_status(app: AppHandle) -> Status {
+    Status {
+        enabled: state(&app).enabled.load(Ordering::Relaxed),
+        trusted: os::trusted(),
+        supported: cfg!(any(target_os = "macos", target_os = "windows")),
+    }
+}
+
+#[tauri::command]
+pub fn set_widget_enabled(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let path = crate::settings_path(&app);
+    let mut s = crate::settings::load(&path);
+    s.widget_enabled = enabled;
+    crate::settings::save(&path, &s).map_err(|e| format!("Couldn't save settings: {e}"))?;
+    let st = state(&app);
+    st.enabled.store(enabled, Ordering::SeqCst);
+    if !enabled {
+        st.expanded.store(false, Ordering::SeqCst);
+        hide(&app);
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn request_accessibility() {
+    os::request_permission();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SCREEN: Rect = Rect { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
+
+    fn r(x: f64, y: f64, w: f64, h: f64) -> Rect {
+        Rect { x, y, w, h }
+    }
+
+    #[test]
+    fn collapsed_sits_in_bottom_right_corner_of_a_tall_field() {
+        let (x, y) = place_collapsed(r(100.0, 500.0, 600.0, 120.0), 36.0);
+        assert_eq!((x, y), (100.0 + 600.0 - 36.0 - MARGIN, 500.0 + 120.0 - 36.0 - MARGIN));
+    }
+
+    #[test]
+    fn collapsed_centers_vertically_on_a_one_line_field() {
+        let (_, y) = place_collapsed(r(100.0, 500.0, 600.0, 30.0), 36.0);
+        assert_eq!(y, 500.0 + (30.0 - 36.0) / 2.0);
+    }
+
+    #[test]
+    fn open_panel_goes_above_when_there_is_room() {
+        let (x, y) = place_open(r(300.0, 700.0, 600.0, 60.0), 380.0, 384.0, SCREEN);
+        assert_eq!(x, 300.0 + 600.0 - 380.0);
+        assert_eq!(y, 700.0 - 384.0 - MARGIN);
+    }
+
+    #[test]
+    fn open_panel_goes_below_when_field_is_near_the_top() {
+        let (_, y) = place_open(r(300.0, 100.0, 600.0, 60.0), 380.0, 384.0, SCREEN);
+        assert_eq!(y, 100.0 + 60.0 + MARGIN);
+    }
+
+    #[test]
+    fn open_panel_is_clamped_inside_the_screen() {
+        let (x, y) = place_open(r(10.0, 800.0, 200.0, 60.0), 380.0, 384.0, SCREEN);
+        assert!(x >= MARGIN);
+        let (x2, y2) = place_open(r(1300.0, 50.0, 400.0, 40.0), 380.0, 700.0, SCREEN);
+        assert!(x2 + 380.0 <= SCREEN.w - MARGIN + 0.001);
+        assert!(y2 + 700.0 <= SCREEN.h || y2 >= MARGIN); // never off the top; bottom overflow only if the panel is taller than the screen
+        let _ = y;
+    }
+
+    #[test]
+    fn password_fields_and_tiny_fields_get_no_widget() {
+        let ok = Field { rect: r(0.0, 0.0, 400.0, 40.0), secure: false, pid: 1 };
+        assert!(usable(&ok));
+        assert!(!usable(&Field { secure: true, ..ok }));
+        assert!(!usable(&Field { rect: r(0.0, 0.0, 80.0, 40.0), ..ok }));
+        assert!(!usable(&Field { rect: r(0.0, 0.0, 400.0, 10.0), ..ok }));
+    }
+}

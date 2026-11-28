@@ -98,6 +98,7 @@ CI=true npm run tauri build -- --target universal-apple-darwin   # Mac .dmg (CI=
 | `desktop/src-tauri/src/monitor.rs` | 30 s sampler (CPU + processes only), battery cross-check (Mac laptops on battery: `SystemLoad` from `ioreg`, because `InstantAmperage` reads 0 under load), raw samples for the debug panel |
 | `desktop/src-tauri/src/history.rs`, `fsutil.rs` | Ring buffer + daily rollup, and the one atomic-write function (every file write goes through it) |
 | `desktop/src-tauri/src/quick.rs` | Quick-optimize decisions, Undo slot, and the only builders of log text derived from the clipboard |
+| `desktop/src-tauri/src/widget/` | Floating widget: `mod.rs` (state, poller thread, geometry + tests, commands), `mac.rs` (Accessibility API), `win.rs` (UI Automation; compile-checked only, untested on a real Windows machine). Front end: `src/widget.html/js/css`. Test hook: `ECOPROMPT_WIDGET_RECT="x,y,w,h"` fakes a focused field (add `ECOPROMPT_WIDGET_AUTOOPEN=1` to open the panel) |
 | `desktop/src-tauri/src/lib.rs` | Tray, hotkey, toast window, commands, diagnostics. Mac behavior: closing the window hides it and the Dock icon STAYS by default (opt-in Settings checkbox `hide_dock_when_closed` makes it menu-bar only), macOS `Reopen` and the single-instance plugin bring the window back, first launch shows a welcome toast |
 
 **Sync-optimizer rule.** The desktop optimizer must give byte-identical results to the extension. Change the optimizer only in `extension/lib/`, commit it, then run `npm run sync:optimizer` in `desktop/` (it refuses to run if those files have uncommitted changes) and `npm test`. `SYNC.json` records the source commit and SHA-256s.
@@ -107,7 +108,7 @@ CI=true npm run tauri build -- --target universal-apple-darwin   # Mac .dmg (CI=
 **Rules that must not break**
 - No telemetry from the desktop app, and no automatic network calls. The only request is the user-clicked "Check for updates" (GET of `latest.json` from the GitHub release).
 - Never log prompt or clipboard text (lengths and counts only). `desktop/test/log-privacy.test.mjs` and `quick::tests` enforce it.
-- Quick optimize is clipboard-only: never simulate keystrokes (that needs Mac Accessibility permission).
+- Quick optimize (the hotkey) stays clipboard-only: it never simulates keystrokes and needs no permission. The separate floating widget (`src-tauri/src/widget/`) is the one feature that uses the Mac Accessibility permission (find the focused text box, send Cmd+V). It is a setting, never prompts by itself, never shows on password fields, never logs text from other apps (lengths only), and reads a field's contents only when the user opens the widget.
 - Energy figures are estimates and must be labelled as such in the UI.
 
 **Debugging:** `desktop/docs/DEBUGGING.md`. Hidden debug panel: Cmd/Ctrl+Shift+D.

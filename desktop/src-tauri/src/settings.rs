@@ -19,11 +19,13 @@ pub struct Settings {
     /// macOS: hide the Dock icon while the main window is closed (menu-bar only).
     /// Off by default so the app stays reachable if the menu-bar icon is hidden.
     pub hide_dock_when_closed: bool,
+    /// Floating widget next to the focused text box (needs Accessibility on Mac).
+    pub widget_enabled: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { shortcut: DEFAULT_SHORTCUT.into(), energy_idle_w: None, energy_max_w: None, debug_logging: false, seen_welcome: false, hide_dock_when_closed: false }
+        Self { shortcut: DEFAULT_SHORTCUT.into(), energy_idle_w: None, energy_max_w: None, debug_logging: false, seen_welcome: false, hide_dock_when_closed: false, widget_enabled: true }
     }
 }
 
@@ -57,7 +59,7 @@ mod tests {
     fn roundtrip() {
         let dir = std::env::temp_dir().join(format!("eco-settings-rt-{}", std::process::id()));
         let p = dir.join("settings.json");
-        let s = Settings { shortcut: "Alt+Shift+O".into(), energy_idle_w: Some(5.0), energy_max_w: None, debug_logging: true, seen_welcome: true, hide_dock_when_closed: true };
+        let s = Settings { shortcut: "Alt+Shift+O".into(), energy_idle_w: Some(5.0), energy_max_w: None, debug_logging: true, seen_welcome: true, hide_dock_when_closed: true, widget_enabled: false };
         save(&p, &s).unwrap();
         assert_eq!(load(&p), s);
         assert!(!dir.join("settings.json.tmp").exists());

@@ -1,0 +1,35 @@
+/* Floating widget. The window is transparent; only the orb and the panel are drawn. */
+html, body { background: transparent !important; overflow: hidden; height: 100%; }
+body.w { margin: 0; padding: 0; display: block; }
+.orb {
+  position: absolute; left: 6px; top: 6px; width: 36px; height: 36px; border-radius: 50%; border: 0; padding: 0;
+  display: grid; place-items: center; cursor: pointer; color: var(--eco-accent-ink);
+  background: linear-gradient(145deg, var(--eco-accent), var(--eco-accent-2));
+  box-shadow: 0 6px 16px -4px rgba(0, 0, 0, .45), 0 0 0 3px var(--eco-accent-soft);
+  transition: transform .14s ease, box-shadow .14s ease;
+}
+.orb:hover { transform: scale(1.1); box-shadow: 0 8px 20px -4px rgba(0, 0, 0, .5), 0 0 0 5px var(--eco-accent-soft); }
+.orb:focus-visible { outline: 2px solid var(--eco-accent-ring); outline-offset: 3px; }
+body.open .orb { display: none; }
+body.collapsed .panel { display: none; }
+
+.panel {
+  position: absolute; inset: 12px; display: flex; flex-direction: column; gap: 10px; padding: 14px;
+  background: var(--eco-surface-solid); border: 1px solid var(--eco-border); border-radius: 18px;
+  box-shadow: 0 22px 50px -12px rgba(0, 0, 0, .55);
+  animation: pop .16s ease both;
+}
+@keyframes pop { from { opacity: 0; transform: scale(.97) translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .panel { animation: none; } .orb { transition: none; } }
+.p-head { display: flex; align-items: center; gap: 10px; }
+.p-title { font-weight: 650; display: inline-flex; align-items: center; gap: 8px; flex: 1; }
+.logo-sm { width: 18px; height: 18px; border-radius: 6px; background: linear-gradient(145deg, var(--eco-accent), var(--eco-accent-2)); }
+.x { background: var(--eco-surface-2); border: 0; border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; color: var(--eco-text-2); cursor: pointer; }
+.x:hover { color: var(--eco-text-1); }
+.w-ta { min-height: 0; flex: 1; resize: none; }
+.w-out { min-height: 0; max-height: 96px; overflow: auto; resize: none; }
+.result { display: flex; flex-direction: column; gap: 8px; }
+.r-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.r-actions { display: flex; gap: 8px; align-items: center; }
+.saved { color: var(--eco-accent); font-weight: 650; font-size: 12px; }
+.panel .msg { min-height: 1.2em; }
