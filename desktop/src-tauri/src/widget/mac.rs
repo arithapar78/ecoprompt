@@ -119,26 +119,38 @@ fn focused_element(pid: i32) -> Option<Owned> {
     attr(&app_element(pid), "AXFocusedUIElement")
 }
 
-/// The focused text field of `pid`, if there is a usable one.
-pub fn focused_field(pid: i32) -> Option<Field> {
-    let el = focused_element(pid)?;
-    let role = str_attr(&el, "AXRole")?;
-    if !matches!(role.as_str(), "AXTextField" | "AXTextArea" | "AXComboBox") {
-        return None;
-    }
+/// Why the widget does or doesn't show for `pid`: the field, or a short reason (roles and
+/// sizes only, never text). Used for the debug log.
+pub fn probe(pid: i32) -> Result<Field, String> {
+    let app = app_element(pid);
+    let name = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+        .and_then(|a| a.localizedName())
+        .map(|n| n.to_string())
+        .unwrap_or_else(|| "?".into());
+    let Some(el) = attr(&app, "AXFocusedUIElement") else {
+        return Err(format!("{name}: no focused element exposed (app may not expose accessibility)"));
+    };
+    let role = str_attr(&el, "AXRole").unwrap_or_else(|| "?".into());
     let subrole = str_attr(&el, "AXSubrole").unwrap_or_default();
+    let desc = str_attr(&el, "AXDescription").unwrap_or_default();
+    let desc_short: String = desc.chars().take(40).collect();
+    let size = size_attr(&el, "AXSize");
+    let ctx = format!("{name}: role={role} subrole={subrole} desc={desc_short:?} size={:?}", size.map(|s| (s.width as i64, s.height as i64)));
+    if !matches!(role.as_str(), "AXTextField" | "AXTextArea" | "AXComboBox") {
+        return Err(format!("{ctx} -> not a text role"));
+    }
     let secure = subrole == "AXSecureTextField" || role == "AXSecureTextField";
     if subrole == "AXSearchField" {
-        return None;
+        return Err(format!("{ctx} -> search field skipped"));
     }
-    // Address bars and search boxes are not prompt boxes.
-    let desc = str_attr(&el, "AXDescription").unwrap_or_default().to_lowercase();
-    if desc.contains("address") || desc.contains("search") {
-        return None;
+    let dl = desc.to_lowercase();
+    if dl.contains("address") || dl.contains("search") {
+        return Err(format!("{ctx} -> address/search box skipped"));
     }
-    let p = point_attr(&el, "AXPosition")?;
-    let s = size_attr(&el, "AXSize")?;
-    Some(Field { rect: Rect { x: p.x, y: p.y, w: s.width, h: s.height }, secure, pid: pid as i64 })
+    let (Some(p), Some(s)) = (point_attr(&el, "AXPosition"), size) else {
+        return Err(format!("{ctx} -> no position/size"));
+    };
+    Ok(Field { rect: Rect { x: p.x, y: p.y, w: s.width, h: s.height }, secure, pid: pid as i64 })
 }
 
 /// Current contents of the focused field, to pre-fill the widget. Only called when the

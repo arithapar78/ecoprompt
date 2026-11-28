@@ -102,6 +102,8 @@ pub struct WidgetState {
     /// Ignore focus-loss until this instant (opening the panel briefly blurs).
     grace_until: Mutex<Instant>,
     opened_gen: AtomicU64,
+    /// What the poller last saw in another app (roles and sizes only), for Settings.
+    last_seen: Mutex<String>,
 }
 
 impl WidgetState {
@@ -114,6 +116,7 @@ impl WidgetState {
             target: Mutex::new(None),
             grace_until: Mutex::new(Instant::now()),
             opened_gen: AtomicU64::new(0),
+            last_seen: Mutex::new(String::new()),
         }
     }
 }
@@ -208,6 +211,8 @@ fn poll_loop(app: AppHandle) {
     let own = std::process::id() as i64;
     let mut misses = 0u32;
     let mut last: Option<Rect> = None;
+    let mut last_why = String::new();
+    let mut logged_trust = false;
     loop {
         std::thread::sleep(POLL);
         let st = state(&app);
@@ -220,6 +225,10 @@ fn poll_loop(app: AppHandle) {
             continue;
         }
         let dbg = debug_field();
+        if !logged_trust {
+            logged_trust = true;
+            log::info!("widget: accessibility trusted = {}", os::trusted());
+        }
         if dbg.is_none() && !os::trusted() {
             hide(&app);
             last = None;
@@ -247,7 +256,24 @@ fn poll_loop(app: AppHandle) {
                     last = None;
                     continue;
                 }
-                Some(pid) => os::focused_field(pid),
+                Some(pid) => match os::probe(pid) {
+                    Ok(f) => {
+                        if last_why != "ok" {
+                            log::debug!("widget: text field found ({}x{})", f.rect.w as i64, f.rect.h as i64);
+                            last_why = "ok".into();
+                            *st.last_seen.lock().unwrap() = format!("text field found ({}x{})", f.rect.w as i64, f.rect.h as i64);
+                        }
+                        Some(f)
+                    }
+                    Err(why) => {
+                        if last_why != why {
+                            *st.last_seen.lock().unwrap() = why.clone();
+                            log::debug!("widget: {why}");
+                            last_why = why;
+                        }
+                        None
+                    }
+                },
                 None => None,
             },
         };
@@ -396,6 +422,7 @@ pub struct Status {
     enabled: bool,
     trusted: bool,
     supported: bool,
+    last_seen: String,
 }
 
 #[tauri::command]
@@ -404,6 +431,7 @@ pub fn widget_status(app: AppHandle) -> Status {
         enabled: state(&app).enabled.load(Ordering::Relaxed),
         trusted: os::trusted(),
         supported: cfg!(any(target_os = "macos", target_os = "windows")),
+        last_seen: state(&app).last_seen.lock().unwrap().clone(),
     }
 }
 

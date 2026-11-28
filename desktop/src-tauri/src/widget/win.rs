@@ -110,3 +110,7 @@ pub fn send_paste(replace: bool) -> bool {
     seq.push(key(VK_CONTROL, true));
     unsafe { SendInput(&seq, std::mem::size_of::<INPUT>() as i32) as usize == seq.len() }
 }
+
+pub fn probe(pid: i32) -> Result<Field, String> {
+    focused_field(pid).ok_or_else(|| "no usable text field focused".to_string())
+}

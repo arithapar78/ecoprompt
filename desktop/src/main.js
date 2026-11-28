@@ -117,6 +117,7 @@ if (tauri) {
     let st;
     try { st = await invoke('widget_status'); } catch (_) { return; }
     wToggle.checked = st.enabled;
+    $('widget-seen').textContent = st.last_seen ? `Last seen in another app: ${st.last_seen}` : '';
     wToggle.disabled = !st.supported;
     wStatus.className = 'perm';
     wGrant.hidden = wRecheck.hidden = true;
@@ -142,7 +143,7 @@ if (tauri) {
     await invoke('request_accessibility');
     wHint.hidden = false;
     wHint.textContent = IS_MAC
-      ? 'In System Settings → Privacy & Security → Accessibility, turn on EcoPrompt, then come back here. If it does not work right away, quit and reopen EcoPrompt.'
+      ? 'In System Settings → Privacy & Security → Accessibility, turn on EcoPrompt, then come back here. If EcoPrompt is already listed (or after an update), select it, click the − button to remove it, then click + and add EcoPrompt again. Unsigned apps lose this permission when they change.'
       : '';
   }
   wGrant.addEventListener('click', grant);
