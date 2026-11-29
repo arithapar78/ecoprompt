@@ -5,6 +5,9 @@
 //! Security → Accessibility). Nothing read here is ever logged.
 
 use super::{Field, Rect};
+use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
+use objc2::{msg_send, sel};
+use tauri::WebviewWindow;
 use core_foundation::base::{CFGetTypeID, CFRelease, CFRetain, CFTypeRef, TCFType};
 use core_foundation::boolean::CFBoolean;
 use core_foundation::dictionary::CFDictionary;
@@ -15,7 +18,7 @@ use core_graphics::geometry::{CGPoint, CGSize};
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
 use std::collections::HashSet;
 use std::ffi::c_void;
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 pub const PHYSICAL: bool = false; // AX coordinates are points
@@ -189,9 +192,31 @@ fn find_focused_text(el: &Owned, depth: usize, nodes: &mut usize, deadline: Inst
 }
 
 fn search_window(app: &Owned) -> Option<Owned> {
-    let win = attr(app, "AXFocusedWindow")?;
+    let deadline = Instant::now() + SEARCH_DEADLINE;
     let mut nodes = 0;
-    find_focused_text(&win, 0, &mut nodes, Instant::now() + SEARCH_DEADLINE)
+    // The focused / main window first, then every other window (some apps keep their
+    // chat box in a window that is not reported as focused).
+    for name in ["AXFocusedWindow", "AXMainWindow"] {
+        if let Some(win) = attr(app, name) {
+            if let Some(f) = find_focused_text(&win, 0, &mut nodes, deadline) {
+                return Some(f);
+            }
+        }
+    }
+    let wins = attr(app, "AXWindows")?;
+    unsafe {
+        use core_foundation::array::{CFArrayGetCount, CFArrayGetValueAtIndex};
+        let arr = wins.0 as core_foundation::array::CFArrayRef;
+        for i in 0..CFArrayGetCount(arr) {
+            let w = CFArrayGetValueAtIndex(arr, i) as CFTypeRef;
+            CFRetain(w);
+            let w = Owned(w);
+            if let Some(f) = find_focused_text(&w, 0, &mut nodes, deadline) {
+                return Some(f);
+            }
+        }
+    }
+    None
 }
 
 /// The focused text element of `pid`: the cheap answer when the app gives one, else the
@@ -296,6 +321,105 @@ pub fn send_paste(replace: bool) -> bool {
     }
     ok & key(KEY_V, true, cmd) & key(KEY_V, false, cmd)
 }
+
+
+// ── Non-activating panel ─────────────────────────────────────────────────────
+// The widget window is converted to an NSPanel with the "non-activating" style, like
+// Spotlight or Alfred. Typing into it then does not activate EcoPrompt, so the app you
+// are working in stays frontmost (and EcoPrompt's main window never pops forward), and
+// it can float over full-screen apps. All AppKit calls must run on the main thread.
+
+extern "C-unwind" fn yes(_this: &AnyObject, _cmd: Sel) -> Bool {
+    Bool::YES
+}
+extern "C-unwind" fn no(_this: &AnyObject, _cmd: Sel) -> Bool {
+    Bool::NO
+}
+
+static PANEL_CLASS: OnceLock<Option<&'static AnyClass>> = OnceLock::new();
+
+fn panel_class() -> Option<&'static AnyClass> {
+    *PANEL_CLASS.get_or_init(|| {
+        let ns_panel = AnyClass::get(c"NSPanel")?;
+        let mut b = ClassBuilder::new(c"EcoWidgetPanel", ns_panel)?;
+        unsafe {
+            b.add_method(sel!(canBecomeKeyWindow), yes as extern "C-unwind" fn(_, _) -> Bool);
+            b.add_method(sel!(canBecomeMainWindow), no as extern "C-unwind" fn(_, _) -> Bool);
+        }
+        Some(b.register())
+    })
+}
+
+fn raw(w: &WebviewWindow) -> Option<&'static AnyObject> {
+    let p = w.ns_window().ok()? as *mut AnyObject;
+    if p.is_null() { None } else { Some(unsafe { &*p }) }
+}
+
+/// Main thread only.
+pub fn init_window(w: &WebviewWindow) {
+    let (Some(win), Some(cls)) = (raw(w), panel_class()) else {
+        log::warn!("widget: could not create panel class; falling back to a normal window");
+        return;
+    };
+    if cls.instance_size() > win.class().instance_size() {
+        log::warn!("widget: panel class is larger than the window class; not converting");
+        return;
+    }
+    unsafe {
+        AnyObject::set_class(win, cls);
+        let mask: usize = msg_send![win, styleMask];
+        let _: () = msg_send![win, setStyleMask: mask | (1usize << 7)]; // NSWindowStyleMaskNonactivatingPanel
+        let _: () = msg_send![win, setFloatingPanel: Bool::YES];
+        let _: () = msg_send![win, setBecomesKeyOnlyIfNeeded: Bool::YES];
+        let _: () = msg_send![win, setHidesOnDeactivate: Bool::NO];
+        let _: () = msg_send![win, setLevel: 25isize]; // NSStatusWindowLevel: above full-screen apps
+        // CanJoinAllSpaces | IgnoresCycle | FullScreenAuxiliary
+        let _: () = msg_send![win, setCollectionBehavior: (1usize << 0) | (1usize << 6) | (1usize << 8)];
+    }
+    log::info!("widget: window converted to a non-activating panel");
+}
+
+/// Main thread only. Shows without taking key or activating the app.
+pub fn show(w: &WebviewWindow) {
+    if let Some(win) = raw(w) {
+        unsafe {
+            let _: () = msg_send![win, orderFrontRegardless];
+        }
+    }
+}
+
+/// Main thread only.
+pub fn hide(w: &WebviewWindow) {
+    if let Some(win) = raw(w) {
+        unsafe {
+            let _: () = msg_send![win, orderOut: std::ptr::null::<AnyObject>()];
+        }
+    }
+}
+
+/// Main thread only. Gives the panel keyboard focus (without activating the app).
+pub fn focus_for_input(w: &WebviewWindow) {
+    if let Some(win) = raw(w) {
+        unsafe {
+            let _: () = msg_send![win, makeKeyWindow];
+            let k: Bool = msg_send![win, isKeyWindow];
+            log::debug!("widget: makeKeyWindow -> isKey={}", k.as_bool());
+        }
+    }
+}
+
+/// Main thread only.
+pub fn is_key(w: &WebviewWindow) -> bool {
+    raw(w)
+        .map(|win| {
+            let k: Bool = unsafe { msg_send![win, isKeyWindow] };
+            k.as_bool()
+        })
+        .unwrap_or(false)
+}
+
+/// The panel never needs releasing: hiding and re-showing it hands key back to the app.
+pub fn release_focus(_w: &WebviewWindow) {}
 
 #[cfg(test)]
 mod live {

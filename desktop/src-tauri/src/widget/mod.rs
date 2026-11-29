@@ -145,7 +145,15 @@ fn create_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .visible_on_all_workspaces(true);
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     let b = b.transparent(true);
-    b.build()
+    let w = b.build()?;
+    os::init_window(&w);
+    Ok(w)
+}
+
+/// AppKit must be driven from the main thread; the poller and commands run elsewhere.
+fn on_main(w: &WebviewWindow, f: impl FnOnce(&WebviewWindow) + Send + 'static) {
+    let w2 = w.clone();
+    let _ = w.app_handle().run_on_main_thread(move || f(&w2));
 }
 
 fn to_pos(x: f64, y: f64) -> tauri::Position {
@@ -179,8 +187,7 @@ fn show_collapsed(app: &AppHandle, f: Field) {
     let _ = w.set_position(to_pos(x - 6.0, y - 6.0));
     let st = state(app);
     if !st.visible.swap(true, Ordering::SeqCst) {
-        let _ = w.show();
-        let _ = w.set_always_on_top(true);
+        on_main(&w, |w| os::show(w));
     }
 }
 
@@ -188,7 +195,7 @@ fn hide(app: &AppHandle) {
     let st = state(app);
     if st.visible.swap(false, Ordering::SeqCst) {
         if let Some(w) = app.get_webview_window("widget") {
-            let _ = w.hide();
+            on_main(&w, |w| os::hide(w));
         }
     }
 }
@@ -238,14 +245,10 @@ fn poll_loop(app: AppHandle) {
             continue;
         }
         if st.expanded.load(Ordering::Relaxed) {
-            // Position is frozen while the panel is open. If the user switched to another
-            // app (the panel never got, or lost, focus), close it.
-            if dbg.is_none() && Instant::now() > *st.grace_until.lock().unwrap() {
-                if let Some(pid) = os::front_pid() {
-                    if pid as i64 != own {
-                        collapse(&app);
-                    }
-                }
+            // Position is frozen while the panel is open. If the panel is no longer the
+            // key window (the user clicked another app or window), close it.
+            if dbg.is_none() && Instant::now() > *st.grace_until.lock().unwrap() && !panel_is_key(&app) {
+                collapse(&app);
             }
             continue;
         }
@@ -286,9 +289,14 @@ fn poll_loop(app: AppHandle) {
                 if last != Some(f.rect) || !st.visible.load(Ordering::Relaxed) {
                     show_collapsed(&app, f);
                     last = Some(f.rect);
-                    // Test hook (only with ECOPROMPT_WIDGET_RECT): open the panel by itself.
-                    if dbg.is_some() && std::env::var("ECOPROMPT_WIDGET_AUTOOPEN").is_ok() {
-                        widget_expand(app.clone());
+                    // Test hook (only with ECOPROMPT_WIDGET_RECT): open the panel by itself
+                    // after ECOPROMPT_WIDGET_AUTOOPEN seconds.
+                    if let (Some(_), Some(secs)) = (dbg, std::env::var("ECOPROMPT_WIDGET_AUTOOPEN").ok().and_then(|v| v.parse::<u64>().ok())) {
+                        let a = app.clone();
+                        std::thread::spawn(move || {
+                            std::thread::sleep(Duration::from_secs(secs));
+                            widget_expand(a);
+                        });
                     }
                 }
             }
@@ -336,13 +344,24 @@ fn collapse(app: &AppHandle) {
     let st = state(app);
     st.expanded.store(false, Ordering::SeqCst);
     let Some(w) = app.get_webview_window("widget") else { return };
-    let _ = w.set_focusable(false);
+    on_main(&w, |w| os::release_focus(w));
     let _ = app.emit_to("widget", "widget-close", ());
+    // Hide and re-show: this hands keyboard focus back to the app being typed in.
+    if st.visible.swap(false, Ordering::SeqCst) {
+        on_main(&w, |w| os::hide(w));
+    }
     let target = *st.target.lock().unwrap();
     match target {
         Some(f) if st.enabled.load(Ordering::Relaxed) => show_collapsed(app, f),
-        _ => hide(app),
+        _ => {}
     }
+}
+
+fn panel_is_key(app: &AppHandle) -> bool {
+    let Some(w) = app.get_webview_window("widget") else { return false };
+    let (tx, rx) = std::sync::mpsc::channel();
+    on_main(&w, move |w| { let _ = tx.send(os::is_key(w)); });
+    rx.recv_timeout(Duration::from_millis(300)).unwrap_or(true)
 }
 
 #[tauri::command]
@@ -363,8 +382,11 @@ pub fn widget_expand(app: AppHandle) {
     let (x, y) = place_open(f.rect, OPEN.0 - 24.0, OPEN.1 - 24.0, scr);
     let _ = w.set_size(to_size(OPEN.0, OPEN.1));
     let _ = w.set_position(to_pos(x - 12.0, y - 12.0));
-    let _ = w.set_focusable(true);
-    let _ = w.set_focus();
+    let first = !st.visible.swap(true, Ordering::SeqCst);
+    on_main(&w, move |w| {
+        if first { os::show(w); }
+        os::focus_for_input(w);
+    });
     let _ = app.emit_to("widget", "widget-open", json!({ "text": text }));
 }
 
@@ -388,11 +410,16 @@ pub async fn widget_insert(app: AppHandle, text: String, replace: bool) -> Resul
         log::warn!("widget insert: clipboard write failed: {e}");
         return Err("Couldn't use the clipboard.".into());
     }
-    collapse(&app);
+    // Close the panel completely so the keyboard goes back to the target before pasting.
+    st.expanded.store(false, Ordering::SeqCst);
+    let _ = app.emit_to("widget", "widget-close", ());
+    hide(&app);
+    std::thread::sleep(Duration::from_millis(120));
 
     let app2 = app.clone();
     let outcome = tauri::async_runtime::spawn_blocking(move || {
-        let ok = target.pid != 0 && os::activate(target.pid as i32) && wait_front(target.pid as i32);
+        let already = os::front_pid() == Some(target.pid as i32);
+        let ok = target.pid != 0 && (already || (os::activate(target.pid as i32) && wait_front(target.pid as i32)));
         let ok = ok && {
             std::thread::sleep(Duration::from_millis(90));
             os::send_paste(replace)
