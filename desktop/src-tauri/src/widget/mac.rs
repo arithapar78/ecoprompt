@@ -33,6 +33,7 @@ unsafe extern "C" {
     fn AXUIElementCopyAttributeValue(el: AXUIElementRef, attr: CFStringRef, value: *mut CFTypeRef) -> i32;
     fn AXUIElementSetAttributeValue(el: AXUIElementRef, attr: CFStringRef, value: CFTypeRef) -> i32;
     fn AXUIElementSetMessagingTimeout(el: AXUIElementRef, seconds: f32) -> i32;
+    fn AXUIElementCopyElementAtPosition(app: AXUIElementRef, x: f32, y: f32, out: *mut CFTypeRef) -> i32;
     fn AXValueGetValue(value: CFTypeRef, kind: u32, out: *mut c_void) -> bool;
     static kAXTrustedCheckOptionPrompt: CFStringRef;
 }
@@ -151,6 +152,37 @@ fn recent_input(within: f64) -> bool {
         .any(|t| unsafe { CGEventSourceSecondsSinceLastEventType(HID_SYSTEM_STATE, *t) } < within)
 }
 
+/// Seconds since the user last pressed a mouse button.
+fn secs_since_click() -> f64 {
+    let l = unsafe { CGEventSourceSecondsSinceLastEventType(HID_SYSTEM_STATE, EV_LEFT_MOUSE_DOWN) };
+    let r = unsafe { CGEventSourceSecondsSinceLastEventType(HID_SYSTEM_STATE, EV_RIGHT_MOUSE_DOWN) };
+    l.min(r)
+}
+
+fn mouse_location() -> Option<(f64, f64)> {
+    let src = CGEventSource::new(CGEventSourceStateID::HIDSystemState).ok()?;
+    let p = CGEvent::new(src).ok()?.location();
+    Some((p.x, p.y))
+}
+
+/// The text box under a screen point (or one of its ancestors), via the accessibility
+/// hit-test. Works in apps that never report a focused element.
+fn hit_text_element(app: &Owned, x: f64, y: f64) -> Option<Owned> {
+    let mut out: CFTypeRef = std::ptr::null();
+    let err = unsafe { AXUIElementCopyElementAtPosition(app.0, x as f32, y as f32, &mut out) };
+    if err != 0 || out.is_null() {
+        return None;
+    }
+    let mut el = Owned(out);
+    for _ in 0..8 {
+        if str_attr(&el, "AXRole").map(|r| is_text_role(&r)).unwrap_or(false) {
+            return Some(el);
+        }
+        el = attr(&el, "AXParent")?;
+    }
+    None
+}
+
 /// Some apps (Chrome page content, the ChatGPT app, parts of VS Code) don't report their
 /// focused element through `AXFocusedUIElement`, though the text box is in their window.
 /// For those we search the window for a text box whose `AXFocused` is true. That costs
@@ -160,6 +192,13 @@ struct Search {
     pid: i32,
     at: Instant,
     cached: Option<Owned>,
+    cached_at: Instant,
+    /// Found by the focus search (so `AXFocused` must stay true); hit-tested elements
+    /// are kept until the next click instead.
+    needs_focus: bool,
+}
+fn fresh(pid: i32) -> Search {
+    Search { pid, at: Instant::now() - Duration::from_secs(60), cached: None, cached_at: Instant::now(), needs_focus: false }
 }
 static SEARCH: Mutex<Option<Search>> = Mutex::new(None);
 const SEARCH_BUDGET_NODES: usize = 3000;
@@ -229,13 +268,25 @@ fn focused_text_element(pid: i32, app: &Owned) -> Result<Owned, String> {
         }
     }
     let mut guard = SEARCH.lock().unwrap();
-    let st = guard.get_or_insert(Search { pid, at: Instant::now() - Duration::from_secs(60), cached: None });
+    let st = guard.get_or_insert_with(|| fresh(pid));
     let app_changed = st.pid != pid;
     if app_changed {
-        *st = Search { pid, at: Instant::now() - Duration::from_secs(60), cached: None };
+        *st = fresh(pid);
+    }
+    // A click since we cached: look again at what is under the mouse.
+    let clicked_since_cache = secs_since_click() < st.cached_at.elapsed().as_secs_f64();
+    if clicked_since_cache || (st.cached.is_none() && secs_since_click() < 2.0 && st.at.elapsed() > Duration::from_millis(250)) {
+        st.at = Instant::now();
+        st.cached_at = Instant::now();
+        st.cached = mouse_location().and_then(|(x, y)| hit_text_element(app, x, y));
+        st.needs_focus = false;
+        if let Some(c) = &st.cached {
+            return Ok(c.clone());
+        }
     }
     if let Some(c) = &st.cached {
-        if attr_true(c, "AXFocused") && point_attr(c, "AXPosition").is_some() {
+        let alive = point_attr(c, "AXPosition").is_some() && (!st.needs_focus || attr_true(c, "AXFocused"));
+        if alive {
             return Ok(c.clone());
         }
         st.cached = None;
@@ -245,6 +296,8 @@ fn focused_text_element(pid: i32, app: &Owned) -> Result<Owned, String> {
         st.at = Instant::now();
         if let Some(f) = search_window(app) {
             st.cached = Some(f.clone());
+            st.cached_at = Instant::now();
+            st.needs_focus = true;
             return Ok(f);
         }
     }
@@ -425,6 +478,46 @@ pub fn release_focus(_w: &WebviewWindow) {}
 mod live {
     use super::*;
 
+    fn all_text(el: &Owned, depth: usize, nodes: &mut usize, out: &mut Vec<Owned>) {
+        if *nodes > 4000 || depth > 40 {
+            return;
+        }
+        *nodes += 1;
+        if str_attr(el, "AXRole").map(|r| is_text_role(&r)).unwrap_or(false) {
+            out.push(el.clone());
+        }
+        if let Some(kids) = attr(el, "AXChildren") {
+            unsafe {
+                use core_foundation::array::{CFArrayGetCount, CFArrayGetValueAtIndex};
+                let arr = kids.0 as core_foundation::array::CFArrayRef;
+                for i in 0..CFArrayGetCount(arr) {
+                    let c = CFArrayGetValueAtIndex(arr, i) as CFTypeRef;
+                    CFRetain(c);
+                    all_text(&Owned(c), depth + 1, nodes, out);
+                }
+            }
+        }
+    }
+
+    /// Hit-test the center of every text box in the app's focused window.
+    #[test]
+    #[ignore]
+    fn live_hit_all() {
+        let pid: i32 = std::env::var("ECO_LIVE_PID").expect("set ECO_LIVE_PID").parse().unwrap();
+        let app = app_element(pid);
+        let Some(win) = attr(&app, "AXFocusedWindow").or_else(|| attr(&app, "AXMainWindow")) else { println!("no window"); return };
+        let (mut nodes, mut found) = (0, vec![]);
+        all_text(&win, 0, &mut nodes, &mut found);
+        println!("text boxes found by tree walk: {}", found.len());
+        for e in found {
+            let (Some(p), Some(sz)) = (point_attr(&e, "AXPosition"), size_attr(&e, "AXSize")) else { continue };
+            let (cx, cy) = (p.x + sz.width / 2.0, p.y + sz.height / 2.0);
+            let hit = hit_text_element(&app, cx, cy).and_then(|h| Some((point_attr(&h, "AXPosition")?, size_attr(&h, "AXSize")?)));
+            println!("  box {:.0},{:.0} {:.0}x{:.0} -> hit-test at center: {}", p.x, p.y, sz.width, sz.height,
+                match hit { Some((hp, hs)) => format!("{:.0},{:.0} {:.0}x{:.0}", hp.x, hp.y, hs.width, hs.height), None => "NOTHING".into() });
+        }
+    }
+
     /// Manual check against a running app: `ECO_LIVE_PID=<pid> cargo test live_probe -- --ignored --nocapture`.
     /// Needs Accessibility for the terminal. Prints roles and sizes only.
     #[test]
@@ -436,6 +529,12 @@ mod live {
         println!("first probe ({} ms): {:?}", t0.elapsed().as_millis(), first.map(|f| (f.rect, f.secure)));
         let t1 = Instant::now();
         let second = probe(pid);
-        println!("second probe, cached ({} ms): {:?}", t1.elapsed().as_millis(), second.map(|f| (f.rect, f.secure)));
+        println!("second probe, cached ({} ms): {:?}", t1.elapsed().as_millis(), second.as_ref().map(|f| (f.rect, f.secure)));
+        if let Ok(f) = second {
+            let app = app_element(pid);
+            let (cx, cy) = (f.rect.x + f.rect.w / 2.0, f.rect.y + f.rect.h / 2.0);
+            let hit = hit_text_element(&app, cx, cy).and_then(|e| Some((point_attr(&e, "AXPosition")?, size_attr(&e, "AXSize")?)));
+            println!("hit-test at field center ({cx:.0},{cy:.0}): {:?}", hit.map(|(p, s)| (p.x, p.y, s.width, s.height)));
+        }
     }
 }

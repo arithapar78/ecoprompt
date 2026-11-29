@@ -41,8 +41,9 @@ const MARGIN: f64 = 8.0;
 const POLL: Duration = Duration::from_millis(300);
 /// The field must be gone this many polls in a row before the widget hides (no flicker).
 const MISS_LIMIT: u32 = 3;
-const MIN_FIELD_W: f64 = 160.0;
-const MIN_FIELD_H: f64 = 22.0;
+const MIN_FIELD_W: f64 = 120.0;
+/// One-line chat boxes can be as short as 21 px (the Claude app's prompt box).
+const MIN_FIELD_H: f64 = 14.0;
 /// How long the original clipboard is kept before the pasted text is replaced by it again.
 const CLIPBOARD_RESTORE: Duration = Duration::from_millis(900);
 const MAX_PREFILL_CHARS: usize = 20_000;
@@ -546,5 +547,8 @@ mod tests {
         assert!(!usable(&Field { secure: true, ..ok }));
         assert!(!usable(&Field { rect: r(0.0, 0.0, 80.0, 40.0), ..ok }));
         assert!(!usable(&Field { rect: r(0.0, 0.0, 400.0, 10.0), ..ok }));
+        // real chat boxes: Claude app prompt (792x21), ChatGPT in Chrome (517x26)
+        assert!(usable(&Field { rect: r(0.0, 0.0, 792.0, 21.0), ..ok }));
+        assert!(usable(&Field { rect: r(0.0, 0.0, 517.0, 26.0), ..ok }));
     }
 }
