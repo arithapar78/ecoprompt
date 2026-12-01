@@ -1,11 +1,12 @@
 # EcoPrompt Desktop release.
 # Trigger: push a tag like desktop-v0.1.0 (must equal the version in desktop/package.json).
-# Result: a universal Mac .dmg, a Windows NSIS -setup.exe, an .msi and SHA256SUMS.txt,
-# attached to a GitHub Release. The release is created as a draft, and the final job
+# Result: a universal Mac .dmg, a Windows NSIS -setup.exe, an .msi, a Linux .AppImage and
+# .deb, and SHA256SUMS.txt, attached to a GitHub Release. The release is created as a draft, and the final job
 # publishes it only after every build succeeded and the assets pass basic checks.
 # A version with a hyphen (desktop-v0.2.0-beta) is published as a prerelease, which the
 # learntav.com download page ignores.
-# Builds are UNSIGNED (see desktop/docs/INSTALL-UNSIGNED.md).
+# Builds are UNSIGNED unless the signing secrets exist (see desktop/docs/SIGNING.md and
+# desktop/docs/DISTRIBUTION.md). Linux packages are never signed by this workflow.
 name: desktop-release
 
 on:
@@ -54,9 +55,13 @@ jobs:
             gh api -X DELETE "repos/${{ github.repository }}/releases/$old"
           done
           cat > body.md <<'NOTES'
-          EcoPrompt Desktop optimizes prompts anywhere and estimates your computer's energy use. Everything stays on your device.
+          EcoPrompt Desktop optimizes prompts anywhere and estimates your computer's energy use. Your prompts are processed on your device.
 
-          **These builds are not code-signed yet.** macOS and Windows show a warning the first time you open the app. That is expected. Follow the steps in [INSTALL-UNSIGNED.md](https://github.com/${{ github.repository }}/blob/main/desktop/docs/INSTALL-UNSIGNED.md).
+          **Privacy.** The app sends anonymous token counts only after you opt in, and only when you press Insert. It never sends your text, the apps you use, or the sites you visit. Update checks only download a small version file (latest.json), plus the update itself if you click Install. Energy and token figures are estimates.
+
+          **Unsigned builds.** If this release is not code-signed, macOS and Windows show a warning the first time you open the app. That is expected. Follow the steps in [INSTALL-UNSIGNED.md](https://github.com/${{ github.repository }}/blob/main/desktop/docs/INSTALL-UNSIGNED.md).
+
+          **Linux.** Use the .AppImage (make it executable, then run it) or the .deb. The floating widget and Insert are not available on Linux.
 
           Verify your download against SHA256SUMS.txt.
           NOTES
@@ -82,6 +87,11 @@ jobs:
             rust_targets: ''
             # NSIS -setup.exe is the main download; .msi is a free extra via WiX.
             args: --bundles nsis,msi
+          # Ubuntu 22.04 on purpose: AppImage needs the oldest glibc and a WebKitGTK 4.1
+          # distro (Tauri AppImage docs). Do not move this to ubuntu-latest.
+          - platform: ubuntu-22.04
+            rust_targets: ''
+            args: --bundles appimage,deb
     runs-on: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v7
@@ -89,6 +99,15 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+
+      # Tauri 2 Linux system dependencies (Debian/Ubuntu list from the Tauri prerequisites
+      # page, plus patchelf and xdg-utils from the Tauri GitHub pipeline example).
+      - name: Install Linux system dependencies
+        if: startsWith(matrix.platform, 'ubuntu')
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file \
+            libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils
 
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -205,7 +224,7 @@ jobs:
           gh api "repos/$REPO/releases/$RID/assets" --paginate \
             --jq '.[] | "\(.name) \(.size)"' > assets.txt
           cat assets.txt
-          for pat in '\.dmg [0-9]' '-setup\.exe [0-9]' '^SHA256SUMS\.txt [0-9]'; do
+          for pat in '\.dmg [0-9]' '-setup\.exe [0-9]' '\.msi [0-9]' '\.AppImage [0-9]' '\.deb [0-9]' '^SHA256SUMS\.txt [0-9]'; do
             grep -Eq "$pat" assets.txt || { echo "missing asset matching: $pat"; exit 1; }
           done
           # Installers must be real files, not empty or truncated uploads.

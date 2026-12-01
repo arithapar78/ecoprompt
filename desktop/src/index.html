@@ -215,7 +215,8 @@
                 <button id="upd-check" class="ghost" type="button">Check for updates</button>
                 <button id="upd-install" class="btn small" type="button" hidden>Install and restart</button>
               </div>
-              <p class="muted">EcoPrompt never checks by itself. Clicking the button downloads one small file from GitHub; nothing about you is sent.</p>
+              <label class="check"><input id="weekly-toggle" type="checkbox" /> <span>Check for updates once a week</span></label>
+              <p class="muted">Off by default. EcoPrompt only checks when you click the button, or weekly if you turn this on. A check downloads one small file (latest.json) from GitHub and sends nothing about you. It never installs anything by itself; if you click Install and restart, it then downloads the update from GitHub.</p>
               <p id="upd-msg" class="msg" role="status" aria-live="polite"></p>
             </div>
           </section>

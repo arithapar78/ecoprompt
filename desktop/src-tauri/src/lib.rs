@@ -573,6 +573,56 @@ async fn check_update(app: tauri::AppHandle) -> Result<Option<UpdateInfo>, Strin
     }
 }
 
+/// Seconds in a week; the opt-in automatic check runs at most this often.
+const WEEK_SECS: u64 = 7 * 24 * 3600;
+
+/// Is the opt-in weekly update check due? Pure so it can be tested.
+pub(crate) fn weekly_due(enabled: bool, last_check: u64, now: u64) -> bool {
+    enabled && now.saturating_sub(last_check) >= WEEK_SECS
+}
+
+#[tauri::command]
+fn set_weekly_update_check(app: AppHandle, enabled: bool) -> Result<(), String> {
+    let path = settings_path(&app);
+    let mut s = settings::load(&path);
+    s.weekly_update_check = enabled;
+    settings::save(&path, &s).map_err(|e| format!("Couldn't save settings: {e}"))?;
+    log::info!("weekly update check: {}", if enabled { "on" } else { "off" });
+    Ok(())
+}
+
+/// Opt-in only. One GET of latest.json (the updater's check), at most weekly. It never
+/// downloads or installs; it only tells the user an update exists.
+#[cfg(desktop)]
+fn spawn_weekly_update_check(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        use tauri_plugin_updater::UpdaterExt;
+        loop {
+            let path = settings_path(&app);
+            let s = settings::load(&path);
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+            if weekly_due(s.weekly_update_check, s.last_update_check, now) {
+                let found = match app.updater() {
+                    Ok(u) => u.check().await.map(|r| r.map(|x| x.version)).map_err(|e| e.to_string()),
+                    Err(e) => Err(e.to_string()),
+                };
+                let mut s = settings::load(&path);
+                s.last_update_check = now; // also after a failure: try again next week, not every hour
+                let _ = settings::save(&path, &s);
+                match found {
+                    Ok(Some(v)) => {
+                        log::info!("weekly update check: {v} is available");
+                        toast(&app, &format!("EcoPrompt {v} is available. Open Settings, then Updates, to install it."), false);
+                    }
+                    Ok(None) => log::info!("weekly update check: up to date"),
+                    Err(e) => log::warn!("weekly update check failed: {e}"),
+                }
+            }
+            let _ = tauri::async_runtime::spawn_blocking(|| std::thread::sleep(Duration::from_secs(6 * 3600))).await;
+        }
+    });
+}
+
 #[cfg(desktop)]
 #[tauri::command]
 async fn install_update(app: tauri::AppHandle) -> Result<(), String> {
@@ -657,7 +707,8 @@ pub fn run() {
             widget::widget_collapse,
             widget::widget_insert,
             check_update,
-            install_update
+            install_update,
+            set_weekly_update_check
         ])
         .on_window_event(|window, event| {
             // Closing the main window hides it; the app keeps running in the tray.
@@ -690,6 +741,7 @@ pub fn run() {
             app.manage(monitor::Monitor::new(&data_dir));
             app.manage(telemetry::Telemetry::new(&data_dir));
             telemetry::spawn_retry_loop(handle.clone());
+            spawn_weekly_update_check(handle.clone());
             monitor::spawn(handle.clone());
             create_toast_window(&handle)?;
             panel::create(&handle)?;
@@ -759,7 +811,16 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::tail_lines;
+    use super::{tail_lines, weekly_due, WEEK_SECS};
+
+    #[test]
+    fn weekly_check_only_when_opted_in_and_a_week_has_passed() {
+        assert!(!weekly_due(false, 0, 10 * WEEK_SECS));
+        assert!(!weekly_due(true, 1000, 1000 + WEEK_SECS - 1));
+        assert!(weekly_due(true, 1000, 1000 + WEEK_SECS));
+        assert!(weekly_due(true, 0, WEEK_SECS));
+        assert!(!weekly_due(true, 5000, 100)); // clock went backwards: do not spam
+    }
 
     #[test]
     fn tail_returns_last_n_lines() {

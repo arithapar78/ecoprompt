@@ -122,7 +122,7 @@ if (tauri) {
     wStatus.className = 'perm';
     wGrant.hidden = wRecheck.hidden = true;
     if (!st.supported) {
-      wStatus.textContent = 'Not available on this system yet.';
+      wStatus.textContent = IS_MAC || navigator.platform.toUpperCase().includes('WIN') ? 'Not available on this system yet.' : 'Not available on Linux: the floating widget and Insert need to read and type into other apps, which Linux (Wayland) blocks. The menu bar panel and the quick-optimize hotkey still work; use Copy.';
     } else if (st.trusted) {
       wStatus.classList.add('ok');
       wStatus.textContent = st.enabled ? 'Ready. The widget appears next to text boxes.' : 'Off.';
@@ -243,6 +243,12 @@ if (tauri) {
     }
     r.stop();
   }, true);
+
+  const weekly = $('weekly-toggle');
+  invoke('get_settings').then((st) => { weekly.checked = !!st.weekly_update_check; });
+  weekly.addEventListener('change', async () => {
+    try { await invoke('set_weekly_update_check', { enabled: weekly.checked }); } catch (_) { weekly.checked = !weekly.checked; }
+  });
 
   // Anonymous token counts: opt-in toggle, local running totals, reset ID.
   const shareToggle = $('share-toggle'), shareStatus = $('share-status'), shareTotals = $('share-totals');
