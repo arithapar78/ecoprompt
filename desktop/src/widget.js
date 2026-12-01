@@ -6,6 +6,12 @@ const $ = (id) => document.getElementById(id);
 const tauri = window.__TAURI__;
 const { invoke } = tauri.core;
 const { listen } = tauri.event;
+// The same page serves the floating widget (window "widget") and the menu bar / tray
+// panel (window "panel").
+const WIN_LABEL = (tauri.window?.getCurrentWindow?.().label) ?? window.__TAURI_INTERNALS__?.metadata?.currentWindow?.label ?? 'widget';
+const TRAY = WIN_LABEL === 'panel';
+const CLOSE_CMD = TRAY ? 'panel_hide' : 'widget_collapse';
+const INSERT_CMD = TRAY ? 'panel_insert' : 'widget_insert';
 const IS_MAC = navigator.platform.toUpperCase().includes('MAC');
 $('w-kbd').textContent = IS_MAC ? '⌘↵' : 'Ctrl+↵';
 
@@ -29,7 +35,7 @@ function resetResult() {
 }
 
 $('w-orb').addEventListener('click', () => invoke('widget_expand'));
-$('w-close').addEventListener('click', () => invoke('widget_collapse'));
+$('w-close').addEventListener('click', () => invoke(CLOSE_CMD));
 
 listen('widget-open', (e) => {
   const text = e.payload.text || '';
@@ -76,7 +82,8 @@ async function onInsert() {
   $('w-insert').disabled = true;
   say('Inserting…');
   try {
-    await invoke('widget_insert', { text: optimized, replace: replaceMode });
+    const how = await invoke(INSERT_CMD, { text: optimized, replace: replaceMode });
+    if (TRAY) say(how === 'inserted' ? 'Inserted.' : 'Copied. Paste where you want it.');
   } catch (err) {
     say(String(err), true);
     $('w-insert').disabled = false;
@@ -94,9 +101,26 @@ $('w-copy').addEventListener('click', async () => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') { e.preventDefault(); invoke('widget_collapse'); return; }
+  if (e.key === 'Escape') { e.preventDefault(); invoke(CLOSE_CMD); return; }
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
     e.preventDefault();
     if (optimized && $('w-input').value === inputAtOptimize) onInsert(); else onOptimize();
   }
 });
+
+if (TRAY) {
+  document.body.classList.add('tray');
+  setOpen(true);
+  const showInsert = (ok) => { $('w-insert').hidden = !ok; };
+  invoke('panel_info').then((i) => showInsert(i.insert)).catch(() => {});
+  listen('panel-open', (e) => {
+    showInsert(e.payload?.insert !== false);
+    replaceMode = false;
+    $('w-input').value = '';
+    $('w-tok').textContent = 0;
+    resetResult();
+    $('w-input').focus();
+    say(e.payload?.insert === false ? 'Optimize, then Copy and paste where you want it.' : '');
+  });
+  listen('panel-close', () => { resetResult(); });
+}

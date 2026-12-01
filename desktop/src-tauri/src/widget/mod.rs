@@ -233,6 +233,34 @@ pub(crate) fn paste_landed<T: PartialEq>(before: Option<T>, after: Option<T>) ->
     Some(before? != after?)
 }
 
+pub(crate) fn front_app_pid() -> Option<i32> {
+    os::front_pid()
+}
+
+/// Insert (paste into another app) exists on Mac and Windows only.
+pub(crate) fn insert_supported() -> bool {
+    cfg!(any(target_os = "macos", target_os = "windows"))
+}
+
+/// Can we paste into `pid` right now: permission granted and a text box is focused there.
+pub(crate) fn can_insert_into(pid: i32) -> bool {
+    insert_supported() && os::trusted() && os::probe(pid).map(|f| !f.secure && usable(&f)).unwrap_or(false)
+}
+
+/// The menu bar panel reuses the widget's window plumbing (non-activating panel on Mac).
+pub(crate) fn init_panel_window(w: &WebviewWindow) {
+    os::init_window(w);
+}
+/// Main thread only.
+pub(crate) fn panel_show(w: &WebviewWindow) {
+    os::show(w);
+    os::focus_for_input(w);
+}
+/// Main thread only.
+pub(crate) fn panel_hide(w: &WebviewWindow) {
+    os::hide(w);
+}
+
 // ── Poller ───────────────────────────────────────────────────────────────────
 
 /// Test hook: ECOPROMPT_WIDGET_RECT="x,y,w,h" pretends a text field is focused there.
@@ -453,6 +481,15 @@ pub fn widget_collapse(app: AppHandle) {
 pub async fn widget_insert(app: AppHandle, text: String, replace: bool) -> Result<String, String> {
     let st = state(&app);
     let target = (*st.target.lock().unwrap()).ok_or("The text box is gone.")?;
+    insert_into(&app, target.pid, text, replace, "widget").await
+}
+
+/// Shared by the floating widget and the menu bar panel: clipboard + re-activate the
+/// target app + paste + restore the clipboard. If the paste cannot be confirmed the text
+/// stays on the clipboard and the result is "copied".
+pub(crate) async fn insert_into(app: &AppHandle, pid: i64, text: String, replace: bool, _source: &'static str) -> Result<String, String> {
+    let st = state(app);
+    let target = Field { rect: Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }, secure: false, pid };
     st.busy.store(true, Ordering::SeqCst);
     let text_chars = text.chars().count();
     log::info!("widget insert ({text_chars} chars, replace={replace})");
@@ -468,7 +505,7 @@ pub async fn widget_insert(app: AppHandle, text: String, replace: bool) -> Resul
     // Close the panel completely so the keyboard goes back to the target before pasting.
     st.expanded.store(false, Ordering::SeqCst);
     let _ = app.emit_to("widget", "widget-close", ());
-    hide(&app);
+    hide(app);
     std::thread::sleep(Duration::from_millis(120));
 
     let app2 = app.clone();
@@ -520,7 +557,7 @@ pub async fn widget_insert(app: AppHandle, text: String, replace: bool) -> Resul
         Ok("inserted".into())
     } else {
         log::info!("widget insert fell back to clipboard");
-        crate::toast(&app, "Optimized text copied. Paste it with the usual shortcut.", false);
+        crate::toast(app, "Optimized text copied. Paste it with the usual shortcut.", false);
         Ok("copied".into())
     }
 }

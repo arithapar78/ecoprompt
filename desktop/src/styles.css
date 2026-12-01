@@ -234,3 +234,4 @@ kbd { font: inherit; font-weight: 500; opacity: .7; margin-left: 6px; }
   .brand-name, .chip { display: none; }
   .content { padding: 16px; }
 }
+.r-actions { display: flex; gap: 8px; align-items: center; }

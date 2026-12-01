@@ -1,5 +1,7 @@
 # Signing and notarization
 
+See `DISTRIBUTION.md` for the full plan, costs and what is still UNTESTED (checked 2026-12-01).
+
 Releases are currently **ad-hoc signed** on Mac and **unsigned** on Windows. That is why macOS shows "could not verify" (Done / Move to Trash) and Windows shows SmartScreen. Users follow `INSTALL-UNSIGNED.md`.
 
 The release workflow already supports real Mac signing. It turns on by itself once these repository secrets exist (Settings → Secrets and variables → Actions). No code change is needed.
@@ -10,7 +12,7 @@ Cost: Apple Developer Program, 99 USD/year. Needs an Apple ID with two-factor on
 
 1. Enroll at developer.apple.com/programs.
 2. In Xcode or the developer portal, create a **Developer ID Application** certificate. Export it from Keychain Access as a `.p12` with a password.
-3. Base64 it: `base64 -i certificate.p12 | pbcopy`.
+3. Base64 it as one line: `openssl base64 -A -in certificate.p12 | pbcopy` (the form Tauri documents).
 4. Create an **app-specific password** at appleid.apple.com (Sign-In and Security).
 5. Add these secrets:
 
@@ -23,11 +25,13 @@ Cost: Apple Developer Program, 99 USD/year. Needs an Apple ID with two-factor on
 | `APPLE_PASSWORD` | the app-specific password |
 | `APPLE_TEAM_ID` | the 10-character team ID |
 
+A signed build keeps the same code identity across versions, which should stop macOS from forgetting the Accessibility permission after an update (UNTESTED until two signed releases are installed over each other). `tauri.conf.json` has `signingIdentity: "-"`; whether `APPLE_SIGNING_IDENTITY` overrides it is UNTESTED, so check the first signed prerelease with `codesign -dv --verbose=4` and `spctl -a -vv`.
+
 Push a new `desktop-v*` tag. The Mac job signs and notarizes (a few extra minutes). All six secrets must be set, otherwise the workflow logs "Apple secrets not set" and falls back to ad-hoc.
 
 ## Windows
 
-Cost: about 100-400 USD/year for an OV/EV code-signing certificate (EV removes SmartScreen warnings immediately; OV builds reputation over time), or Azure Trusted Signing at roughly 10 USD/month for eligible organizations. Not wired into the workflow yet because it depends on which provider is chosen.
+Cost: Azure Artifact Signing (formerly Trusted Signing) from about 10 USD/month for eligible organizations, or an OV certificate at roughly 220-500 USD/year (unverified reseller prices). EV no longer removes SmartScreen warnings (Microsoft, 2026-12-01: https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation); both kinds build reputation over time. The Microsoft Store does not sign .exe/.msi installers, so a Store submission of those also needs one of these. Not wired into the workflow yet because it depends on which provider is chosen.
 
 ## Auto-update
 

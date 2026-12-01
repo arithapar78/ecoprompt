@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use std::{fs, path::Path};
 
 pub const DEFAULT_SHORTCUT: &str = "CommandOrControl+Shift+E";
+pub const DEFAULT_PANEL_SHORTCUT: &str = "CommandOrControl+Shift+O";
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default)]
@@ -21,11 +22,13 @@ pub struct Settings {
     pub hide_dock_when_closed: bool,
     /// Floating widget next to the focused text box (needs Accessibility on Mac).
     pub widget_enabled: bool,
+    /// Opens the menu bar / tray optimizer panel (fallback when the menu bar icon is hidden).
+    pub panel_shortcut: String,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { shortcut: DEFAULT_SHORTCUT.into(), energy_idle_w: None, energy_max_w: None, debug_logging: false, seen_welcome: false, hide_dock_when_closed: false, widget_enabled: true }
+        Self { shortcut: DEFAULT_SHORTCUT.into(), energy_idle_w: None, energy_max_w: None, debug_logging: false, seen_welcome: false, hide_dock_when_closed: false, widget_enabled: true, panel_shortcut: DEFAULT_PANEL_SHORTCUT.into() }
     }
 }
 
@@ -59,7 +62,7 @@ mod tests {
     fn roundtrip() {
         let dir = std::env::temp_dir().join(format!("eco-settings-rt-{}", std::process::id()));
         let p = dir.join("settings.json");
-        let s = Settings { shortcut: "Alt+Shift+O".into(), energy_idle_w: Some(5.0), energy_max_w: None, debug_logging: true, seen_welcome: true, hide_dock_when_closed: true, widget_enabled: false };
+        let s = Settings { shortcut: "Alt+Shift+O".into(), energy_idle_w: Some(5.0), energy_max_w: None, debug_logging: true, seen_welcome: true, hide_dock_when_closed: true, widget_enabled: false, panel_shortcut: "Alt+Shift+P".into() };
         save(&p, &s).unwrap();
         assert_eq!(load(&p), s);
         assert!(!dir.join("settings.json.tmp").exists());

@@ -199,36 +199,63 @@ if (tauri) {
     return [...mods, key].join('+');
   }
 
-  let recording = false;
-  function stopRecording() {
-    recording = false;
-    shortcutInput.classList.remove('recording');
-    recordBtn.textContent = 'Change';
-    shortcutInput.value = pretty(current);
+  // Two recorders share one keydown listener: quick-optimize and the optimizer panel.
+  function makeRecorder({ input, button, msg, command, getCurrent, setCurrent }) {
+    const r = { recording: false, input, say(t, err = false) { msg.textContent = t; msg.classList.toggle('error', err); } };
+    r.stop = () => {
+      r.recording = false;
+      input.classList.remove('recording');
+      button.textContent = 'Change';
+      input.value = pretty(getCurrent());
+    };
+    button.addEventListener('click', () => {
+      if (r.recording) return r.stop();
+      recorders.forEach((o) => o !== r && o.recording && o.stop());
+      r.recording = true;
+      input.classList.add('recording');
+      input.value = 'Press new keys…';
+      button.textContent = 'Cancel';
+      r.say('');
+    });
+    r.command = command; r.setCurrent = setCurrent;
+    return r;
   }
-  recordBtn.addEventListener('click', () => {
-    if (recording) return stopRecording();
-    recording = true;
-    shortcutInput.classList.add('recording');
-    shortcutInput.value = 'Press new keys…';
-    recordBtn.textContent = 'Cancel';
-    say('');
-  });
+  const recorders = [];
+  recorders.push(makeRecorder({ input: shortcutInput, button: recordBtn, msg: shortcutMsg, command: 'set_shortcut', getCurrent: () => current, setCurrent: (v) => { current = v; } }));
+  let panelCurrent = '';
+  const panelInput = $('panel-shortcut');
+  invoke('get_settings').then((s) => { panelCurrent = s.panel_shortcut; panelInput.value = pretty(panelCurrent); });
+  recorders.push(makeRecorder({ input: panelInput, button: $('panel-shortcut-record'), msg: $('panel-shortcut-msg'), command: 'set_panel_shortcut', getCurrent: () => panelCurrent, setCurrent: (v) => { panelCurrent = v; } }));
+  listen('panel-shortcut-error', (e) => { window.ecoSelectTab?.('tab-settings'); recorders[1].say(e.payload, true); });
   window.addEventListener('keydown', async (e) => {
-    if (!recording) return;
+    const r = recorders.find((x) => x.recording);
+    if (!r) return;
     e.preventDefault();
-    if (e.key === 'Escape') return stopRecording();
+    if (e.key === 'Escape') return r.stop();
     const accel = toAccelerator(e);
-    if (!accel) { say('Use Cmd/Ctrl or Alt with a letter, number or F-key.', true); return; }
+    if (!accel) { r.say('Use Cmd/Ctrl or Alt with a letter, number or F-key.', true); return; }
     try {
-      await invoke('set_shortcut', { accelerator: accel });
-      current = accel;
-      say('Saved.');
+      await invoke(r.command, { accelerator: accel });
+      r.setCurrent(accel);
+      r.say('Saved.');
     } catch (err) {
-      say(String(err), true);
+      r.say(String(err), true);
     }
-    stopRecording();
+    r.stop();
   }, true);
+
+  // First launch: offer "Start at login" so the menu bar optimizer is always there.
+  (async () => {
+    const banner = $('login-banner');
+    if (!banner || localStorage.getItem('login-banner-dismissed') === '1') return;
+    try { if (await invoke('get_autostart')) return; } catch (_) { return; }
+    banner.hidden = false;
+    $('login-banner-yes').addEventListener('click', async () => {
+      try { await invoke('set_autostart', { enabled: true }); } catch (_) {}
+      localStorage.setItem('login-banner-dismissed', '1'); banner.hidden = true;
+    });
+    $('login-banner-no').addEventListener('click', () => { localStorage.setItem('login-banner-dismissed', '1'); banner.hidden = true; });
+  })();
 }
 
 initEnergy();

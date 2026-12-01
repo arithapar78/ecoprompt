@@ -33,3 +33,7 @@ body.collapsed .panel { display: none; }
 .r-actions { display: flex; gap: 8px; align-items: center; }
 .saved { color: var(--eco-accent); font-weight: 650; font-size: 12px; }
 .panel .msg { min-height: 1.2em; }
+
+/* Menu bar / tray panel: always open, no orb. */
+body.tray .orb { display: none; }
+body.tray .panel { display: flex; }

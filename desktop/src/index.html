@@ -51,6 +51,14 @@
           <p class="sub">Shorter prompts, less energy. Everything runs on your computer.</p>
         </div>
 
+        <div class="banner" id="login-banner" hidden>
+          <div>
+            <b>Keep EcoPrompt in your menu bar.</b>
+            <span>Start it at login so the optimizer is one click away. Closing the window keeps it running; Quit stops it.</span>
+          </div>
+          <span class="r-actions"><button class="ghost" id="login-banner-no" type="button">Not now</button><button class="btn small" id="login-banner-yes" type="button">Start at login</button></span>
+        </div>
+
         <div class="banner" id="widget-banner" hidden>
           <div>
             <b>Turn on the floating widget.</b>
@@ -155,6 +163,15 @@
               </div>
               <p id="shortcut-help" class="muted">Copy text anywhere, press the shortcut, then paste. Click Change, then press the new keys (include Cmd/Ctrl or Alt).</p>
               <p id="shortcut-msg" class="msg" role="status" aria-live="polite"></p>
+            </div>
+            <div class="setting">
+              <label class="label" for="panel-shortcut">Optimizer panel shortcut</label>
+              <div class="row">
+                <input id="panel-shortcut" class="field" type="text" readonly value="" aria-describedby="panel-help" />
+                <button id="panel-shortcut-record" class="ghost" type="button">Change</button>
+              </div>
+              <p id="panel-help" class="muted">Click the EcoPrompt icon in the menu bar (or tray) to drop down a small optimizer. This shortcut opens the same panel if the icon is hidden. Closing the window keeps EcoPrompt in your menu bar; Quit stops it.</p>
+              <p id="panel-shortcut-msg" class="msg" role="status" aria-live="polite"></p>
             </div>
             <div class="setting" id="dock-setting" hidden>
               <label class="check"><input id="hide-dock" type="checkbox" /> <span>Hide the Dock icon when the window is closed (EcoPrompt stays in the menu bar)</span></label>

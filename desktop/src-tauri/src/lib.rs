@@ -5,6 +5,7 @@ mod fsutil;
 mod history;
 mod matrix;
 mod monitor;
+mod panel;
 mod quick;
 mod settings;
 mod widget;
@@ -16,7 +17,7 @@ use std::time::{Duration, Instant};
 use serde_json::json;
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
-    tray::TrayIconBuilder,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindow,
     WebviewWindowBuilder, WindowEvent,
 };
@@ -38,6 +39,7 @@ struct AppState {
     /// The "still running in the menu bar" hint is shown once per session.
     close_hint_shown: AtomicBool,
     shortcut: Mutex<String>,
+    panel_shortcut: Mutex<String>,
 }
 
 // ── Windows ──────────────────────────────────────────────────────────────────
@@ -230,6 +232,37 @@ fn register_shortcut(app: &AppHandle, accel: &str) -> Result<(), String> {
     }
 }
 
+fn register_panel_shortcut(app: &AppHandle, accel: &str) -> Result<(), String> {
+    let new: Shortcut = accel.parse().map_err(|e| format!("Invalid shortcut: {e}"))?;
+    let state = app.state::<AppState>();
+    if *state.shortcut.lock().unwrap() == accel {
+        return Err("That is already the quick-optimize shortcut. Pick a different one.".into());
+    }
+    let gs = app.global_shortcut();
+    let old = state.panel_shortcut.lock().unwrap().clone();
+    if !old.is_empty() {
+        if let Ok(old_sc) = old.parse::<Shortcut>() {
+            let _ = gs.unregister(old_sc);
+        }
+    }
+    match gs.register(new) {
+        Ok(()) => {
+            *state.panel_shortcut.lock().unwrap() = accel.to_string();
+            log::info!("registered panel shortcut {}", accel);
+            Ok(())
+        }
+        Err(e) => {
+            log::error!("could not register panel shortcut {}: {}", accel, e);
+            if let Ok(old_sc) = old.parse::<Shortcut>() {
+                if gs.register(old_sc).is_err() {
+                    state.panel_shortcut.lock().unwrap().clear();
+                }
+            }
+            Err(format!("{accel} is already in use by another app. Pick a different shortcut."))
+        }
+    }
+}
+
 pub(crate) fn settings_path(app: &AppHandle) -> std::path::PathBuf {
     app.path()
         .app_config_dir()
@@ -265,6 +298,27 @@ fn set_hide_dock(app: AppHandle, enabled: bool) -> Result<(), String> {
     }
     log::info!("hide Dock icon when closed: {}", enabled);
     Ok(())
+}
+
+#[tauri::command]
+fn set_panel_shortcut(app: AppHandle, accelerator: String) -> Result<(), String> {
+    register_panel_shortcut(&app, &accelerator)?;
+    let path = settings_path(&app);
+    let mut s = settings::load(&path);
+    s.panel_shortcut = accelerator;
+    settings::save(&path, &s).map_err(|e| format!("Couldn't save settings: {e}"))
+}
+
+#[tauri::command]
+fn get_autostart(app: AppHandle) -> bool {
+    app.autolaunch().is_enabled().unwrap_or(false)
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let r = if enabled { app.autolaunch().enable() } else { app.autolaunch().disable() };
+    r.map_err(|e| format!("Couldn't change start at login: {e}"))?;
+    Ok(app.autolaunch().is_enabled().unwrap_or(enabled))
 }
 
 #[tauri::command]
@@ -404,10 +458,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         app.autolaunch().is_enabled().unwrap_or(false),
         None::<&str>,
     )?;
-    let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
+    let panel_item = MenuItem::with_id(app, "panel", "Optimizer panel", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit EcoPrompt (stops it)", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
-        &[&open, &quick, &undo, &login, &PredefinedMenuItem::separator(app)?, &quit],
+        &[&open, &panel_item, &quick, &undo, &login, &PredefinedMenuItem::separator(app)?, &quit],
     )?;
 
     // macOS: a monochrome TEMPLATE image, recolored by the system for light/dark
@@ -424,11 +479,19 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     #[cfg(target_os = "macos")]
     let builder = builder.icon_as_template(true);
     builder
-        .tooltip("EcoPrompt")
+        .tooltip("EcoPrompt: click to optimize. Closing the window keeps it here; Quit stops it.")
         .menu(&menu)
-        .show_menu_on_left_click(true)
+        // Left-click opens the optimizer panel (right-click shows the menu). Linux tray
+        // icons give no click events, so there the menu opens on click instead.
+        .show_menu_on_left_click(cfg!(target_os = "linux"))
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, position, .. } = event {
+                panel::toggle_at_icon(tray.app_handle(), &rect, (position.x, position.y));
+            }
+        })
         .on_menu_event(move |app, event| match event.id().as_ref() {
             "open" => show_main(app),
+            "panel" => panel::toggle_hotkey(app),
             "quick" => quick_optimize(app),
             "undo" => undo_quick(app.clone(), app.state::<AppState>()),
             "login" => {
@@ -518,9 +581,17 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        quick_optimize(app);
+                        let is_panel = app
+                            .state::<AppState>()
+                            .panel_shortcut
+                            .lock()
+                            .unwrap()
+                            .parse::<Shortcut>()
+                            .map(|p| &p == shortcut)
+                            .unwrap_or(false);
+                        if is_panel { panel::toggle_hotkey(app) } else { quick_optimize(app) }
                     }
                 })
                 .build(),
@@ -532,6 +603,12 @@ pub fn run() {
             undo_quick,
             get_settings,
             set_shortcut,
+            set_panel_shortcut,
+            get_autostart,
+            set_autostart,
+            panel::panel_info,
+            panel::panel_hide,
+            panel::panel_insert,
             set_hide_dock,
             get_energy_snapshot,
             get_history,
@@ -555,6 +632,11 @@ pub fn run() {
                     widget::on_blur(window.app_handle());
                 }
             }
+            if window.label() == "panel" {
+                if let WindowEvent::Focused(false) = event {
+                    panel::on_blur(window.app_handle());
+                }
+            }
             if window.label() == "main" {
                 if let WindowEvent::CloseRequested { api, .. } = event {
                     api.prevent_close();
@@ -574,6 +656,7 @@ pub fn run() {
             app.manage(monitor::Monitor::new(&data_dir));
             monitor::spawn(handle.clone());
             create_toast_window(&handle)?;
+            panel::create(&handle)?;
             matrix::init(handle.path().app_log_dir().ok());
             widget::init(&handle, settings::load(&settings_path(&handle)).widget_enabled)?;
             build_tray(&handle)?;
@@ -583,6 +666,12 @@ pub fn run() {
                 toast(&handle, &msg, false);
                 show_main(&handle);
                 let _ = handle.emit_to("main", "shortcut-error", msg);
+            }
+
+            let psc = settings::load(&settings_path(&handle)).panel_shortcut;
+            if let Err(msg) = register_panel_shortcut(&handle, &psc) {
+                log::warn!("panel shortcut not registered: {msg}");
+                let _ = handle.emit_to("main", "panel-shortcut-error", msg);
             }
 
             let hidden = std::env::args().any(|a| a == "--hidden");
