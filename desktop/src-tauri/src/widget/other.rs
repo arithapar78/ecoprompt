@@ -4,6 +4,8 @@ use super::Field;
 pub const PHYSICAL: bool = true;
 pub fn trusted() -> bool { false }
 pub fn request_permission() {}
+pub fn app_name(_pid: i32) -> Option<String> { None }
+
 pub fn front_pid() -> Option<i32> { None }
 pub fn focused_field(_pid: i32) -> Option<Field> { None }
 pub fn field_text(_pid: i32) -> Option<String> { None }

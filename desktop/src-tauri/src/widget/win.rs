@@ -32,6 +32,8 @@ pub fn trusted() -> bool {
 
 pub fn request_permission() {}
 
+pub fn app_name(_pid: i32) -> Option<String> { None }
+
 pub fn front_pid() -> Option<i32> {
     unsafe {
         let hwnd = GetForegroundWindow();

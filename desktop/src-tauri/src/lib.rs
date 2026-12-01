@@ -3,6 +3,7 @@ mod battery;
 mod energy_model;
 mod fsutil;
 mod history;
+mod matrix;
 mod monitor;
 mod quick;
 mod settings;
@@ -573,6 +574,7 @@ pub fn run() {
             app.manage(monitor::Monitor::new(&data_dir));
             monitor::spawn(handle.clone());
             create_toast_window(&handle)?;
+            matrix::init(handle.path().app_log_dir().ok());
             widget::init(&handle, settings::load(&settings_path(&handle)).widget_enabled)?;
             build_tray(&handle)?;
 

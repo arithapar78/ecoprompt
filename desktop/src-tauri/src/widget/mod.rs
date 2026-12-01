@@ -188,6 +188,10 @@ fn show_collapsed(app: &AppHandle, f: Field) {
     let _ = w.set_position(to_pos(x - 6.0, y - 6.0));
     let st = state(app);
     if !st.visible.swap(true, Ordering::SeqCst) {
+        crate::matrix::event("orb_shown", json!({
+            "fx": f.rect.x as i64, "fy": f.rect.y as i64, "fw": f.rect.w as i64, "fh": f.rect.h as i64,
+            "ox": (x - 6.0) as i64, "oy": (y - 6.0) as i64,
+        }));
         on_main(&w, |w| os::show(w));
     }
 }
@@ -195,6 +199,7 @@ fn show_collapsed(app: &AppHandle, f: Field) {
 fn hide(app: &AppHandle) {
     let st = state(app);
     if st.visible.swap(false, Ordering::SeqCst) {
+        crate::matrix::event("orb_hidden", json!({}));
         if let Some(w) = app.get_webview_window("widget") {
             on_main(&w, |w| os::hide(w));
         }
@@ -266,6 +271,10 @@ fn poll_loop(app: AppHandle) {
                     Ok(f) => {
                         if last_why != "ok" {
                             log::debug!("widget: text field found ({}x{})", f.rect.w as i64, f.rect.h as i64);
+                            crate::matrix::event("probe", json!({
+                                "app": os::app_name(pid), "result": "found", "secure": f.secure, "usable": usable(&f),
+                                "x": f.rect.x as i64, "y": f.rect.y as i64, "w": f.rect.w as i64, "h": f.rect.h as i64,
+                            }));
                             last_why = "ok".into();
                             *st.last_seen.lock().unwrap() = format!("text field found ({}x{})", f.rect.w as i64, f.rect.h as i64);
                         }
@@ -275,6 +284,7 @@ fn poll_loop(app: AppHandle) {
                         if last_why != why {
                             *st.last_seen.lock().unwrap() = why.clone();
                             log::debug!("widget: {why}");
+                            crate::matrix::event("probe", json!({ "result": "none", "reason": crate::matrix::scrub_reason(&why) }));
                             last_why = why;
                         }
                         None
@@ -374,6 +384,7 @@ pub fn widget_expand(app: AppHandle) {
     let text = (f.pid != 0).then(|| os::field_text(f.pid as i32)).flatten().unwrap_or_default();
     let text: String = text.chars().take(MAX_PREFILL_CHARS).collect();
     log::info!("widget opened (prefill {} chars)", text.chars().count());
+    crate::matrix::event("open", json!({ "prefill_chars": text.chars().count() }));
 
     st.expanded.store(true, Ordering::SeqCst);
     st.opened_gen.fetch_add(1, Ordering::SeqCst);
@@ -403,9 +414,12 @@ pub async fn widget_insert(app: AppHandle, text: String, replace: bool) -> Resul
     let st = state(&app);
     let target = (*st.target.lock().unwrap()).ok_or("The text box is gone.")?;
     st.busy.store(true, Ordering::SeqCst);
-    log::info!("widget insert ({} chars, replace={replace})", text.chars().count());
+    let text_chars = text.chars().count();
+    log::info!("widget insert ({text_chars} chars, replace={replace})");
 
     let previous = app.clipboard().read_text().ok();
+    let prev_len = previous.as_ref().map(|p| p.chars().count());
+    let prev_hash = if crate::matrix::enabled() { previous.as_ref().map(|p| fingerprint(p)) } else { None };
     if let Err(e) = app.clipboard().write_text(text) {
         st.busy.store(false, Ordering::SeqCst);
         log::warn!("widget insert: clipboard write failed: {e}");
@@ -418,23 +432,36 @@ pub async fn widget_insert(app: AppHandle, text: String, replace: bool) -> Resul
     std::thread::sleep(Duration::from_millis(120));
 
     let app2 = app.clone();
-    let outcome = tauri::async_runtime::spawn_blocking(move || {
+    let outcome_restored = tauri::async_runtime::spawn_blocking(move || {
         let already = os::front_pid() == Some(target.pid as i32);
         let ok = target.pid != 0 && (already || (os::activate(target.pid as i32) && wait_front(target.pid as i32)));
         let ok = ok && {
             std::thread::sleep(Duration::from_millis(90));
             os::send_paste(replace)
         };
+        let mut restored: Option<bool> = None;
         if ok {
             std::thread::sleep(CLIPBOARD_RESTORE);
             if let Some(prev) = previous {
                 let _ = app2.clipboard().write_text(prev);
+                if let Some(h) = prev_hash {
+                    // Dev trace only: compare in memory, log just the yes/no.
+                    std::thread::sleep(Duration::from_millis(60));
+                    restored = Some(app2.clipboard().read_text().ok().map(|c| fingerprint(&c)) == Some(h));
+                }
             }
         }
-        ok
+        (ok, restored)
     })
     .await
-    .unwrap_or(false);
+    .unwrap_or((false, None));
+    let (outcome, restored) = outcome_restored;
+    crate::matrix::event("insert", json!({
+        "chars": text_chars, "replace": replace,
+        "outcome": if outcome { "inserted" } else { "copied" },
+        "prev_clipboard_chars": prev_len, "clipboard_restored": restored,
+        "front_was_target": os::front_pid() == Some(target.pid as i32),
+    }));
     st.busy.store(false, Ordering::SeqCst);
     if outcome {
         Ok("inserted".into())
@@ -443,6 +470,14 @@ pub async fn widget_insert(app: AppHandle, text: String, replace: bool) -> Resul
         crate::toast(&app, "Optimized text copied. Paste it with the usual shortcut.", false);
         Ok("copied".into())
     }
+}
+
+/// In-memory equality check for the dev trace; the value itself is never logged.
+fn fingerprint(s: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    s.hash(&mut h);
+    h.finish()
 }
 
 fn wait_front(pid: i32) -> bool {

@@ -116,6 +116,12 @@ pub fn request_permission() {
         .spawn();
 }
 
+pub fn app_name(pid: i32) -> Option<String> {
+    NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+        .and_then(|a| a.localizedName())
+        .map(|n| n.to_string())
+}
+
 pub fn front_pid() -> Option<i32> {
     let ws = NSWorkspace::sharedWorkspace();
     ws.frontmostApplication().map(|a| a.processIdentifier())
