@@ -7,7 +7,8 @@
   <title>EcoPrompt toast</title>
   <style>
     html, body { height: 100%; overflow: hidden; background: var(--eco-surface-solid); }
-    body { display: flex; align-items: center; gap: 12px; padding: 0 16px; border: 1px solid var(--eco-border); }
+    body { display: flex; align-items: center; gap: 12px; padding: 0 16px; border: 1px solid var(--eco-border); flex-wrap: wrap; align-content: center; }
+    #consent { display: flex; gap: 8px; width: 100%; }
     #msg { flex: 1; font-size: 13px; line-height: 1.35; }
     #undo { flex: none; }
   </style>
@@ -15,6 +16,11 @@
 <body>
   <div id="msg" role="status" aria-live="polite"></div>
   <button id="undo" class="ghost" type="button" hidden>Undo</button>
+  <!-- No button is pre-selected: the user must choose. -->
+  <div id="consent" hidden>
+    <button id="share-yes" class="btn small" type="button">Share</button>
+    <button id="share-no" class="ghost" type="button">No thanks</button>
+  </div>
   <script>
     const { listen } = window.__TAURI__.event;
     const { invoke } = window.__TAURI__.core;
@@ -23,7 +29,10 @@
     listen('toast', (e) => {
       msg.textContent = e.payload.message;
       undo.hidden = !e.payload.undo;
+      document.getElementById('consent').hidden = !e.payload.consent;
     });
+    document.getElementById('share-yes').addEventListener('click', () => invoke('telemetry_set_consent', { share: true }));
+    document.getElementById('share-no').addEventListener('click', () => invoke('telemetry_set_consent', { share: false }));
     undo.addEventListener('click', () => { undo.hidden = true; invoke('undo_quick'); });
   </script>
 </body>

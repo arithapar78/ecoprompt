@@ -1,29 +1,12 @@
 const { onRequest } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
+const { createTrackHandler } = require("./track");
+const { splitByPlatform, splitByAction, sliceForPlatform, emptySlice } = require("./stats");
+const { PLATFORMS } = require("./validate");
 
 admin.initializeApp();
 
 const db = admin.firestore();
-
-function isValidMetricEvent(data) {
-  return (
-    data &&
-    typeof data.userId === "string" &&
-    typeof data.eventId === "string" &&
-    typeof data.timestamp === "string" &&
-    typeof data.date === "string" &&
-    typeof data.month === "string" &&
-    typeof data.originalTokens === "number" &&
-    typeof data.optimizedTokens === "number" &&
-    typeof data.tokensSaved === "number" &&
-    data.originalTokens >= 0 &&
-    data.optimizedTokens >= 0 &&
-    data.tokensSaved >= 0 &&
-    data.originalTokens < 100000 &&
-    data.optimizedTokens < 100000 &&
-    data.tokensSaved < 100000
-  );
-}
 
 exports.trackOptimizationEvent = onRequest(
   {
@@ -31,75 +14,7 @@ exports.trackOptimizationEvent = onRequest(
     region: "us-east1",
     invoker: "public"
   },
-  async (req, res) => {
-    try {
-      if (req.method !== "POST") {
-        return res.status(405).json({ error: "Method not allowed" });
-      }
-
-      const data = req.body;
-
-      if (!isValidMetricEvent(data)) {
-        return res.status(400).json({ error: "Invalid metric event" });
-      }
-
-      const eventRef = db.collection("optimizationEvents").doc(data.eventId);
-      const userRef = db.collection("users").doc(data.userId);
-      const dailyRef = db.collection("dailyUserStats").doc(`${data.userId}_${data.date}`);
-      const monthlyRef = db.collection("monthlyUserStats").doc(`${data.userId}_${data.month}`);
-
-      await db.runTransaction(async (transaction) => {
-        transaction.set(eventRef, {
-          ...data,
-          receivedAt: admin.firestore.FieldValue.serverTimestamp()
-        });
-
-        transaction.set(
-          userRef,
-          {
-            userId: data.userId,
-            createdAt: admin.firestore.FieldValue.serverTimestamp(),
-            lastActiveAt: admin.firestore.FieldValue.serverTimestamp(),
-            extensionVersion: data.extensionVersion || "unknown"
-          },
-          { merge: true }
-        );
-
-        transaction.set(
-          dailyRef,
-          {
-            userId: data.userId,
-            date: data.date,
-            promptsOptimized: admin.firestore.FieldValue.increment(1),
-            originalTokens: admin.firestore.FieldValue.increment(data.originalTokens),
-            optimizedTokens: admin.firestore.FieldValue.increment(data.optimizedTokens),
-            tokensSaved: admin.firestore.FieldValue.increment(data.tokensSaved),
-            lastEventAt: data.timestamp
-          },
-          { merge: true }
-        );
-
-        transaction.set(
-          monthlyRef,
-          {
-            userId: data.userId,
-            month: data.month,
-            promptsOptimized: admin.firestore.FieldValue.increment(1),
-            originalTokens: admin.firestore.FieldValue.increment(data.originalTokens),
-            optimizedTokens: admin.firestore.FieldValue.increment(data.optimizedTokens),
-            tokensSaved: admin.firestore.FieldValue.increment(data.tokensSaved),
-            lastEventAt: data.timestamp
-          },
-          { merge: true }
-        );
-      });
-
-      return res.status(200).json({ success: true });
-    } catch (error) {
-      console.error("trackOptimizationEvent failed:", error);
-      return res.status(500).json({ error: "Internal server error" });
-    }
-  }
+  createTrackHandler({ db, FieldValue: admin.firestore.FieldValue })
 );
 
 // ---------------------------------------------------------------------------
@@ -136,7 +51,7 @@ function emptyUserRow(label) {
 }
 
 // Aggregate an array of Firestore doc data objects keyed by userId
-function aggregateByUser(docs) {
+function aggregateByUser(docs, platform) {
   const byUser = {};
   for (const d of docs) {
     const uid = d.userId;
@@ -152,10 +67,11 @@ function aggregateByUser(docs) {
       };
     }
     const u = byUser[uid];
-    u.promptsOptimized += d.promptsOptimized || 0;
-    u.originalTokens += d.originalTokens || 0;
-    u.optimizedTokens += d.optimizedTokens || 0;
-    u.tokensSaved += d.tokensSaved || 0;
+    const sl = sliceForPlatform(d, platform);
+    u.promptsOptimized += sl.promptsOptimized;
+    u.originalTokens += sl.originalTokens;
+    u.optimizedTokens += sl.optimizedTokens;
+    u.tokensSaved += sl.tokensSaved;
     if (d.reductionPercent != null) {
       u.reductionSum += d.reductionPercent;
       u.reductionCount += 1;
@@ -185,6 +101,14 @@ exports.getAnalyticsStats = onRequest(
       const range = req.query.range || "today";
       const date = req.query.date || todayUTC();
       const month = req.query.month || currentMonthUTC();
+      const platformParam = req.query.platform;
+      const platform =
+        platformParam && platformParam !== "all" && PLATFORMS.includes(platformParam)
+          ? platformParam
+          : null;
+      if (platformParam && platformParam !== "all" && !platform) {
+        return res.status(400).json({ error: "Invalid platform" });
+      }
 
       let primaryDocs = [];
 
@@ -207,7 +131,7 @@ exports.getAnalyticsStats = onRequest(
       }
 
       // Build per-user aggregates
-      const byUser = aggregateByUser(primaryDocs);
+      const byUser = aggregateByUser(primaryDocs, platform);
       const userIds = Object.keys(byUser);
       const labelMap = buildLabelMap(userIds);
 
@@ -241,6 +165,21 @@ exports.getAnalyticsStats = onRequest(
       const estimatedWaterMlSaved = parseFloat(
         (totalTokensSaved * 0.05).toFixed(2)
       );
+
+      // Platform / action splits (unfiltered by platform, so the dashboard can
+      // always show the full picture and the filter options).
+      const byPlatformTotals = {};
+      const byActionTotals = {};
+      const addSplit = (target, split) => {
+        for (const [k, v] of Object.entries(split)) {
+          const t = (target[k] = target[k] || emptySlice());
+          for (const f of Object.keys(t)) t[f] += v[f] || 0;
+        }
+      };
+      for (const d of primaryDocs) {
+        addSplit(byPlatformTotals, splitByPlatform(d));
+        addSplit(byActionTotals, splitByAction(d));
+      }
 
       // Users array (sorted by label → u1, u2, …)
       const users = Object.entries(byUser)
@@ -284,8 +223,9 @@ exports.getAnalyticsStats = onRequest(
           const d = doc.data();
           if (!d.date) continue;
           if (!byDate[d.date]) byDate[d.date] = { promptsOptimized: 0, tokensSaved: 0 };
-          byDate[d.date].promptsOptimized += d.promptsOptimized || 0;
-          byDate[d.date].tokensSaved += d.tokensSaved || 0;
+          const sl = sliceForPlatform(d, platform);
+          byDate[d.date].promptsOptimized += sl.promptsOptimized;
+          byDate[d.date].tokensSaved += sl.tokensSaved;
         }
 
         dailyTrend = Object.entries(byDate)
@@ -308,8 +248,9 @@ exports.getAnalyticsStats = onRequest(
           const d = doc.data();
           if (!d.month) continue;
           if (!byMonth[d.month]) byMonth[d.month] = { promptsOptimized: 0, tokensSaved: 0 };
-          byMonth[d.month].promptsOptimized += d.promptsOptimized || 0;
-          byMonth[d.month].tokensSaved += d.tokensSaved || 0;
+          const sl = sliceForPlatform(d, platform);
+          byMonth[d.month].promptsOptimized += sl.promptsOptimized;
+          byMonth[d.month].tokensSaved += sl.tokensSaved;
         }
 
         monthlyTrend = Object.entries(byMonth)
@@ -324,6 +265,7 @@ exports.getAnalyticsStats = onRequest(
 
       return res.status(200).json({
         range,
+        platform: platform || "all",
         date,
         month,
         generatedAt: new Date().toISOString(),
@@ -339,6 +281,8 @@ exports.getAnalyticsStats = onRequest(
           estimatedEnergyWhSaved,
           estimatedWaterMlSaved
         },
+        byPlatform: byPlatformTotals,
+        byAction: byActionTotals,
         users,
         dailyTrend,
         monthlyTrend,

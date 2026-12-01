@@ -64,4 +64,26 @@ assertNoLeak(forwarded, 'tauri path');
 // Lines carry only engine, timing and token counts.
 assert.match(forwarded[0], /"engine":"rules".*"tokensSaved":\d+/);
 
-say(`log privacy OK: ${PROMPTS.length} prompts x 2 paths, ${forwarded.length + PROMPTS.length * 2} log lines checked, no prompt text found`);
+// 3. Telemetry path: recordInsert must pass only counts, allow-listed labels and an opaque
+//    hash to Rust, never any prompt text.
+const sent = [];
+globalThis.window.__TAURI__ = { core: { invoke: async (cmd, args) => { sent.push({ cmd, args }); return { counted: true, askConsent: false }; } } };
+const { recordInsert } = await import('../src/telemetry.js');
+for (const p of PROMPTS) {
+  const out = globalThis.window.EcoPromptOptimizer.optimizePrompt(p);
+  await recordInsert({ original: p, optimized: out, source: 'menubar', outcome: 'inserted' });
+}
+assert.equal(sent.length, PROMPTS.length, 'recordInsert did not call Rust');
+const ALLOWED_KEYS = ['originalTokens', 'optimizedTokens', 'originalChars', 'optimizedChars', 'source', 'outcome', 'dedupeKey'];
+for (const { cmd, args } of sent) {
+  assert.equal(cmd, 'telemetry_record');
+  assert.deepEqual(Object.keys(args.input).sort(), [...ALLOWED_KEYS].sort(), 'unexpected telemetry fields');
+  assert.match(args.input.dedupeKey, /^[0-9a-f]{24}$/, 'dedupe key must be an opaque hash');
+  for (const [k, v] of Object.entries(args.input)) {
+    if (typeof v === 'string') assert.ok(v.length <= 24, `${k} too long to be a label or hash`);
+    else assert.ok(Number.isInteger(v) && v >= 0, `${k} must be a count`);
+  }
+}
+assertNoLeak(sent.map((x) => JSON.stringify(x)), 'telemetry path');
+
+say(`log privacy OK: ${PROMPTS.length} prompts x 3 paths (console, Tauri log, telemetry call), ${forwarded.length + PROMPTS.length * 2 + sent.length} lines checked, no prompt text found`);

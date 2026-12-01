@@ -54,6 +54,20 @@
           <input type="month" id="monthInput" />
         </div>
 
+        <div class="picker-group">
+          <label for="platformSelect">Platform</label>
+          <select id="platformSelect">
+            <option value="all">All platforms</option>
+            <option value="EcoPrompt">Browser extension</option>
+            <option value="desktop-mac">Desktop (macOS)</option>
+            <option value="desktop-windows">Desktop (Windows)</option>
+            <option value="desktop-linux">Desktop (Linux)</option>
+            <option value="ios">iOS</option>
+            <option value="android">Android</option>
+            <option value="unknown">Unknown</option>
+          </select>
+        </div>
+
         <div class="action-group">
           <button id="refreshBtn" class="btn btn-primary">Refresh</button>
         </div>
@@ -62,6 +76,27 @@
 
     <!-- Error banner -->
     <div id="errorBanner" class="error-banner hidden"></div>
+
+    <!-- Headline -->
+    <section class="headline card" id="headline">
+      <span class="stat-label">Total tokens saved (all platforms, estimate)</span>
+      <span class="headline-value" id="val-headline">&mdash;</span>
+      <span class="stat-sub" id="sub-headline"></span>
+    </section>
+
+    <!-- Insert vs Optimize + platform split -->
+    <section class="split-section">
+      <div class="card">
+        <h2>Insert vs Optimize</h2>
+        <div class="chart-wrap" id="chartAction"></div>
+        <p class="privacy-note">Older data has no action; it is counted as Optimize.</p>
+      </div>
+      <div class="card">
+        <h2>By Platform</h2>
+        <div class="chart-wrap" id="chartPlatform"></div>
+        <p class="privacy-note">Older data is counted under Browser extension. Figures are estimates.</p>
+      </div>
+    </section>
 
     <!-- Stat cards -->
     <section class="stats-grid" id="statsGrid">
@@ -75,7 +110,7 @@
         <span class="stat-sub" id="sub-activeUsers"></span>
       </div>
       <div class="stat-card" id="sc-prompts">
-        <span class="stat-label">Prompts Optimized</span>
+        <span class="stat-label">Prompts Optimized<span id="lbl-events"></span></span>
         <span class="stat-value" id="val-prompts">—</span>
       </div>
       <div class="stat-card accent" id="sc-tokensSaved">

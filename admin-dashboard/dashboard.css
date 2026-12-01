@@ -361,3 +361,13 @@ footer {
   .stats-grid { grid-template-columns: repeat(2, 1fr); }
   header { padding: 16px; }
 }
+
+/* Headline + splits */
+.picker-group select { padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; font-size: 14px; background: #fff; color: var(--text); }
+.headline { display: flex; flex-direction: column; gap: 4px; margin-bottom: 16px; border-left: 4px solid var(--green); }
+.headline-value { font-size: 40px; font-weight: 700; color: var(--navy); line-height: 1.1; }
+.split-section { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; margin-bottom: 16px; }
+.split-row { display: grid; grid-template-columns: 130px 1fr auto; align-items: center; gap: 10px; padding: 4px 0; font-size: 13px; }
+.split-bar { background: var(--bg); border-radius: 4px; height: 10px; overflow: hidden; }
+.split-fill { background: var(--teal); height: 100%; }
+.split-val { color: var(--text-muted); white-space: nowrap; }

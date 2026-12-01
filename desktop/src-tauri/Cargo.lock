@@ -854,6 +854,8 @@ dependencies = [
  "log",
  "objc2",
  "objc2-app-kit",
+ "reqwest",
+ "rustls",
  "serde",
  "serde_json",
  "sysinfo",

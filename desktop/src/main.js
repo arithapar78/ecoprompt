@@ -244,6 +244,24 @@ if (tauri) {
     r.stop();
   }, true);
 
+  // Anonymous token counts: opt-in toggle, local running totals, reset ID.
+  const shareToggle = $('share-toggle'), shareStatus = $('share-status'), shareTotals = $('share-totals');
+  async function refreshShare() {
+    let st;
+    try { st = await invoke('telemetry_status'); } catch (_) { return; }
+    shareToggle.checked = st.consent === true;
+    shareStatus.textContent = st.consent === true ? `Sharing is on. ${st.queueLen} waiting to send.` : st.consent === false ? 'Sharing is off. Nothing is queued or sent.' : 'Not chosen yet. Nothing is queued or sent.';
+    shareTotals.textContent = `Your total so far (an estimate, from prompts you inserted): ${st.totalTokensSaved.toLocaleString()} tokens saved across ${st.totalInserts.toLocaleString()} prompts.`;
+  }
+  shareToggle.addEventListener('change', async () => {
+    try { await invoke('telemetry_set_consent', { share: shareToggle.checked }); } catch (_) { shareToggle.checked = !shareToggle.checked; }
+    refreshShare();
+  });
+  $('share-reset').addEventListener('click', async () => { await invoke('telemetry_reset_id'); shareStatus.textContent = 'Anonymous ID reset.'; });
+  document.addEventListener('settings-shown', refreshShare);
+  window.addEventListener('focus', refreshShare);
+  refreshShare();
+
   // First launch: offer "Start at login" so the menu bar optimizer is always there.
   (async () => {
     const banner = $('login-banner');

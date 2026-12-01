@@ -149,7 +149,7 @@
       <div id="view-settings" class="view" role="tabpanel" aria-labelledby="tab-settings" hidden>
         <div class="page-head">
           <h1>Settings</h1>
-          <p class="sub">Nothing here leaves your computer.</p>
+          <p class="sub">Your prompts never leave your computer. The only thing that can be sent is anonymous token counts, and only if you turn it on below.</p>
         </div>
 
         <div class="settings-grid">
@@ -191,6 +191,20 @@
               </div>
               <p class="muted" id="widget-hint" hidden></p>
               <p class="muted" id="widget-seen"></p>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2 class="card-title">Anonymous token counts</h2>
+            <div class="setting">
+              <label class="check"><input id="share-toggle" type="checkbox" /> <span>Share anonymous token-savings counts</span></label>
+              <p class="muted">Off until you choose. When on, each time you click <b>Insert</b> on an optimized prompt (floating widget or menu bar panel), EcoPrompt sends only numbers: how many tokens and characters before and after, the date, a random anonymous ID, and whether it was inserted or copied. Never your text, never app names, window titles or websites. Optimizing, Copy and the quick-optimize hotkey send nothing.</p>
+              <p class="perm" id="share-status" role="status" aria-live="polite"></p>
+              <p class="muted" id="share-totals"></p>
+              <div class="row">
+                <button id="share-reset" class="ghost" type="button">Reset anonymous ID</button>
+              </div>
+              <p class="muted">Your running total below is kept on this computer whether or not you share. Details: learntav.com/ai-tools/power-tracker/privacy.html#desktop</p>
             </div>
           </section>
 

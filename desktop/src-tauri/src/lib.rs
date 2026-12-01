@@ -8,6 +8,7 @@ mod monitor;
 mod panel;
 mod quick;
 mod settings;
+mod telemetry;
 mod widget;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -86,15 +87,44 @@ fn create_toast_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .build()
 }
 
+/// The Share / No thanks card: a sticky toast (stays until the user chooses).
+pub(crate) fn consent_card(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("toast") else { return };
+    let _ = app.emit_to("toast", "toast", json!({
+        "message": "Share anonymous token-savings counts? Only numbers, never your text.",
+        "undo": false,
+        "consent": true,
+    }));
+    if let Ok(Some(m)) = w.primary_monitor() {
+        let scale = m.scale_factor();
+        let _ = w.set_size(tauri::PhysicalSize::new((340.0 * scale) as u32, (128.0 * scale) as u32));
+        let x = m.position().x + m.size().width as i32 - ((340.0 + 16.0) * scale) as i32;
+        let y = m.position().y + (40.0 * scale) as i32;
+        let _ = w.set_position(PhysicalPosition::new(x, y));
+    }
+    // A newer generation keeps earlier auto-hide timers from closing it.
+    app.state::<AppState>().toast_gen.fetch_add(1, Ordering::SeqCst);
+    let _ = w.show();
+}
+
+pub(crate) fn hide_toast(app: &AppHandle) {
+    app.state::<AppState>().toast_gen.fetch_add(1, Ordering::SeqCst);
+    if let Some(w) = app.get_webview_window("toast") {
+        let _ = w.hide();
+        let _ = w.set_size(tauri::PhysicalSize::new((340.0 * w.scale_factor().unwrap_or(1.0)) as u32, (84.0 * w.scale_factor().unwrap_or(1.0)) as u32));
+    }
+}
+
 /// Show a small toast near the top-right of the primary monitor.
 pub(crate) fn toast(app: &AppHandle, message: &str, undo: bool) {
     let Some(w) = app.get_webview_window("toast") else {
         log::warn!("toast window missing; message dropped");
         return;
     };
-    let _ = app.emit_to("toast", "toast", json!({ "message": message, "undo": undo }));
+    let _ = app.emit_to("toast", "toast", json!({ "message": message, "undo": undo, "consent": false }));
     if let Ok(Some(m)) = w.primary_monitor() {
         let scale = m.scale_factor();
+        let _ = w.set_size(tauri::PhysicalSize::new((340.0 * scale) as u32, (84.0 * scale) as u32));
         let (mx, my) = (m.position().x, m.position().y);
         let x = mx + m.size().width as i32 - ((340.0 + 16.0) * scale) as i32;
         let y = my + (40.0 * scale) as i32;
@@ -609,6 +639,10 @@ pub fn run() {
             panel::panel_info,
             panel::panel_hide,
             panel::panel_insert,
+            telemetry::telemetry_status,
+            telemetry::telemetry_record,
+            telemetry::telemetry_set_consent,
+            telemetry::telemetry_reset_id,
             set_hide_dock,
             get_energy_snapshot,
             get_history,
@@ -654,6 +688,8 @@ pub fn run() {
             apply_log_level(debug_wanted(&handle));
             let data_dir = handle.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("ecoprompt"));
             app.manage(monitor::Monitor::new(&data_dir));
+            app.manage(telemetry::Telemetry::new(&data_dir));
+            telemetry::spawn_retry_loop(handle.clone());
             monitor::spawn(handle.clone());
             create_toast_window(&handle)?;
             panel::create(&handle)?;

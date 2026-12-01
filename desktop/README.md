@@ -46,6 +46,19 @@ node ../extension/test/optimizer-test.js   # extension's own tests (run from rep
 - Logs: `~/Library/Logs/com.learntav.ecoprompt/`. `ECOPROMPT_DEBUG=1` for debug level. Prompt text is never logged.
 - Rust tests: `cd src-tauri && cargo test`. Tray icon source: `node scripts/make-tray-icon.mjs`.
 
+## Menu bar panel and widget
+
+- Click the EcoPrompt icon in the menu bar (Mac) or tray (Windows) to drop down a small optimizer; right-click for the menu. `Cmd/Ctrl+Shift+O` opens the same panel (Settings can change it). Insert pastes into the app that was in front; if that is not possible it copies instead.
+- Closing the main window keeps EcoPrompt running in the menu bar. **Quit** stops it.
+- Linux: the panel is Copy-only (no Insert, no floating widget; Wayland blocks reading and typing into other apps).
+
+## Privacy: what the desktop app sends
+
+- Your prompts and clipboard never leave your computer.
+- **Opt-in anonymous token counts.** After your first Insert the app asks once (Share / No thanks). Only if you choose Share, each Insert on an optimized prompt sends numbers: random anonymous ID, date, tokens and characters before and after, level, platform, source (widget or menu bar), whether it was inserted or copied, app version. Never text, app names, window titles or URLs. Turn it off, or reset the anonymous ID, in Settings.
+- Update checks: only when you click Check for updates (or, if you opt in, once a week): one GET of `latest.json` from GitHub.
+- Policy: https://learntav.com/ai-tools/power-tracker/privacy.html#desktop
+
 ## Energy monitor
 
 - `src-tauri/src/energy_model.rs` holds every constant and the formulas (header comment). Estimate only: `P_idle + cpu_util × (P_max − P_idle)`; apps get a share of the dynamic part by CPU share.

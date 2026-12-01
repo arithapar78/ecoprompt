@@ -17,6 +17,7 @@ const monthPicker    = document.getElementById("monthPicker");
 const dateInput      = document.getElementById("dateInput");
 const monthInput     = document.getElementById("monthInput");
 const segBtns        = document.querySelectorAll(".seg-btn");
+const platformSelect = document.getElementById("platformSelect");
 
 // ── State ─────────────────────────────────────────────────────────────────────
 let currentRange = "today";
@@ -94,6 +95,7 @@ async function fetchAndRender() {
   }
 
   const params = new URLSearchParams({ range: currentRange });
+  if (platformSelect.value !== "all") params.set("platform", platformSelect.value);
   if (currentRange === "today")  params.set("date",  dateInput.value);
   if (currentRange === "month")  params.set("month", monthInput.value);
 
@@ -128,6 +130,7 @@ async function fetchAndRender() {
 // ── Render ────────────────────────────────────────────────────────────────────
 function render(data) {
   const s = data.summary || {};
+  renderSplits(data);
 
   // Stat cards
   setText("val-totalUsers",     fmt(s.totalUsers));
@@ -345,4 +348,56 @@ function showError(msg) {
 function hideError() {
   errorBanner.textContent = "";
   errorBanner.classList.add("hidden");
+}
+
+
+// ── Insert-vs-Optimize and platform split (degrades if counters absent) ──────
+const ACTION_LABELS = { optimize: "Optimize", insert: "Insert" };
+const PLATFORM_LABELS = {
+  EcoPrompt: "Browser extension", "desktop-mac": "Desktop (macOS)",
+  "desktop-windows": "Desktop (Windows)", "desktop-linux": "Desktop (Linux)",
+  ios: "iOS", android: "Android", unknown: "Unknown"
+};
+
+function renderSplits(data) {
+  const filtered = data.platform && data.platform !== "all";
+  const total = data.summary && data.summary.totalTokensSaved;
+  setText("val-headline", fmt(total || 0));
+  setText("sub-headline", filtered
+    ? `Filtered to ${PLATFORM_LABELS[data.platform] || data.platform}. Choose "All platforms" for the overall total.`
+    : "Sum across every platform and action in range.");
+  setText("lbl-events", filtered ? " (events)" : "");
+  const rows = (obj, labels) => Object.entries(obj || {})
+    .map(([k, v]) => ({ label: labels[k] || k, tokensSaved: v.tokensSaved || 0, events: v.events || 0 }))
+    .sort((a, b) => b.tokensSaved - a.tokensSaved);
+  renderSplitList("chartAction", rows(data.byAction, ACTION_LABELS));
+  renderSplitList("chartPlatform", rows(data.byPlatform, PLATFORM_LABELS));
+}
+
+function renderSplitList(id, rows) {
+  const el = document.getElementById(id);
+  el.innerHTML = "";
+  if (!rows.length) {
+    el.innerHTML = '<p style="color:#5a6a7e;font-size:13px;padding:12px 0">No data for selected range.</p>';
+    return;
+  }
+  const max = Math.max(...rows.map((r) => r.tokensSaved), 1);
+  rows.forEach((r) => {
+    const row = document.createElement("div");
+    row.className = "split-row";
+    const name = document.createElement("span");
+    name.className = "split-name";
+    name.textContent = r.label;
+    const bar = document.createElement("div");
+    bar.className = "split-bar";
+    const fill = document.createElement("div");
+    fill.className = "split-fill";
+    fill.style.width = `${Math.round((r.tokensSaved / max) * 100)}%`;
+    bar.appendChild(fill);
+    const val = document.createElement("span");
+    val.className = "split-val";
+    val.textContent = `${fmt(r.tokensSaved)} tokens / ${fmt(r.events)} events`;
+    row.append(name, bar, val);
+    el.appendChild(row);
+  });
 }
