@@ -1,6 +1,6 @@
 [package]
 name = "desktop"
-version = "0.2.2"
+version = "0.3.0-beta"
 description = "EcoPrompt Desktop"
 authors = ["LearnTAV"]
 edition = "2024"

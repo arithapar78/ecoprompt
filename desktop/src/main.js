@@ -129,7 +129,10 @@ if (tauri) {
       wHint.hidden = true;
     } else {
       wStatus.classList.add('warn');
-      wStatus.textContent = 'Needs Accessibility access to see which text box you are typing in.';
+      wStatus.textContent = st.revoked
+        ? 'Accessibility access was removed while EcoPrompt was running (this happens when the app is rebuilt or updated without a signature). The widget is off until you grant it again.'
+        : 'Needs Accessibility access to see which text box you are typing in.';
+      wGrant.textContent = st.revoked ? 'Re-grant Accessibility access' : 'Grant Accessibility access';
       wGrant.hidden = wRecheck.hidden = false;
     }
     const dismissed = localStorage.getItem('widget-banner-dismissed') === '1';

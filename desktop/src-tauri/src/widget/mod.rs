@@ -9,7 +9,8 @@
 //!
 //! Privacy rules (tests and review enforce them): never show on password fields, never
 //! log text read from or written to other apps (lengths only), read a field's contents
-//! only when the user opens the widget.
+//! only when the user opens the widget, and (compared in memory, never logged) to confirm
+//! that an Insert changed the field.
 
 use serde::Serialize;
 use serde_json::json;
@@ -106,6 +107,8 @@ pub struct WidgetState {
     last_open: Mutex<Instant>,
     /// What the poller last saw in another app (roles and sizes only), for Settings.
     last_seen: Mutex<String>,
+    /// Accessibility was granted earlier in this run and has since been removed.
+    revoked: AtomicBool,
 }
 
 impl WidgetState {
@@ -120,6 +123,7 @@ impl WidgetState {
             opened_gen: AtomicU64::new(0),
             last_open: Mutex::new(Instant::now() - Duration::from_secs(60)),
             last_seen: Mutex::new(String::new()),
+            revoked: AtomicBool::new(false),
         }
     }
 }
@@ -206,6 +210,29 @@ fn hide(app: &AppHandle) {
     }
 }
 
+#[derive(Debug, PartialEq)]
+pub(crate) enum TrustChange {
+    Revoked,
+    Granted,
+    Same,
+}
+
+/// Compares the last and current Accessibility trust. Unsigned rebuilds change the code
+/// signature, which makes macOS drop the permission while the app is running.
+pub(crate) fn trust_change(was: bool, now: bool) -> TrustChange {
+    match (was, now) {
+        (true, false) => TrustChange::Revoked,
+        (false, true) => TrustChange::Granted,
+        _ => TrustChange::Same,
+    }
+}
+
+/// Did a paste change the field? `None` when either reading is unavailable (many apps
+/// do not expose the value), in which case the paste is treated as sent but unconfirmed.
+pub(crate) fn paste_landed<T: PartialEq>(before: Option<T>, after: Option<T>) -> Option<bool> {
+    Some(before? != after?)
+}
+
 // ── Poller ───────────────────────────────────────────────────────────────────
 
 /// Test hook: ECOPROMPT_WIDGET_RECT="x,y,w,h" pretends a text field is focused there.
@@ -228,6 +255,7 @@ fn poll_loop(app: AppHandle) {
     let mut last: Option<Rect> = None;
     let mut last_why = String::new();
     let mut logged_trust = false;
+    let mut was_trusted = os::trusted();
     loop {
         std::thread::sleep(POLL);
         let st = state(&app);
@@ -244,7 +272,19 @@ fn poll_loop(app: AppHandle) {
             logged_trust = true;
             log::info!("widget: accessibility trusted = {}", os::trusted());
         }
-        if dbg.is_none() && !os::trusted() {
+        let trusted_now = os::trusted();
+        match trust_change(was_trusted, trusted_now) {
+            TrustChange::Revoked => {
+                log::warn!("widget: Accessibility access was removed while running; widget is off until it is granted again");
+                st.revoked.store(true, Ordering::SeqCst);
+                crate::matrix::event("probe", json!({ "result": "none", "reason": "accessibility revoked" }));
+                crate::toast(&app, "EcoPrompt lost Accessibility access, so the widget is off. Re-grant it in Settings.", false);
+            }
+            TrustChange::Granted => st.revoked.store(false, Ordering::SeqCst),
+            TrustChange::Same => {}
+        }
+        was_trusted = trusted_now;
+        if dbg.is_none() && !trusted_now {
             hide(&app);
             last = None;
             std::thread::sleep(Duration::from_millis(900));
@@ -435,9 +475,22 @@ pub async fn widget_insert(app: AppHandle, text: String, replace: bool) -> Resul
     let outcome_restored = tauri::async_runtime::spawn_blocking(move || {
         let already = os::front_pid() == Some(target.pid as i32);
         let ok = target.pid != 0 && (already || (os::activate(target.pid as i32) && wait_front(target.pid as i32)));
+        let before = if ok { os::field_text(target.pid as i32).map(|t| fingerprint(&t)) } else { None };
         let ok = ok && {
             std::thread::sleep(Duration::from_millis(90));
             os::send_paste(replace)
+        };
+        // Confirm the paste changed the field when the app lets us read it (in-memory
+        // compare only). If it provably did not, keep the optimized text on the clipboard
+        // and report "copied" instead of restoring the old clipboard over it.
+        let ok = ok && {
+            std::thread::sleep(Duration::from_millis(180));
+            let after = os::field_text(target.pid as i32).map(|t| fingerprint(&t));
+            let landed = paste_landed(before, after);
+            if landed == Some(false) {
+                log::info!("widget insert: field did not change after paste; leaving text on the clipboard");
+            }
+            landed != Some(false)
         };
         let mut restored: Option<bool> = None;
         if ok {
@@ -498,6 +551,7 @@ pub struct Status {
     trusted: bool,
     supported: bool,
     last_seen: String,
+    revoked: bool,
 }
 
 #[tauri::command]
@@ -507,6 +561,7 @@ pub fn widget_status(app: AppHandle) -> Status {
         trusted: os::trusted(),
         supported: cfg!(any(target_os = "macos", target_os = "windows")),
         last_seen: state(&app).last_seen.lock().unwrap().clone(),
+        revoked: state(&app).revoked.load(Ordering::Relaxed),
     }
 }
 
@@ -538,6 +593,22 @@ mod tests {
 
     fn r(x: f64, y: f64, w: f64, h: f64) -> Rect {
         Rect { x, y, w, h }
+    }
+
+    #[test]
+    fn trust_change_detects_revoke_and_grant() {
+        assert_eq!(trust_change(true, false), TrustChange::Revoked);
+        assert_eq!(trust_change(false, true), TrustChange::Granted);
+        assert_eq!(trust_change(true, true), TrustChange::Same);
+        assert_eq!(trust_change(false, false), TrustChange::Same);
+    }
+
+    #[test]
+    fn paste_confirmation_only_fails_on_a_provably_unchanged_field() {
+        assert_eq!(paste_landed(Some(1u64), Some(2u64)), Some(true));
+        assert_eq!(paste_landed(Some(7u64), Some(7u64)), Some(false));
+        assert_eq!(paste_landed(None, Some(7u64)), None);
+        assert_eq!(paste_landed(Some(7u64), None), None);
     }
 
     #[test]

@@ -196,6 +196,8 @@ fn hit_text_element(app: &Owned, x: f64, y: f64) -> Option<Owned> {
 /// at most every 400 ms, and the result is cached and re-checked cheaply.
 struct Search {
     pid: i32,
+    /// When this app became the frontmost one we are tracking.
+    switched_at: Instant,
     at: Instant,
     cached: Option<Owned>,
     cached_at: Instant,
@@ -204,11 +206,33 @@ struct Search {
     needs_focus: bool,
 }
 fn fresh(pid: i32) -> Search {
-    Search { pid, at: Instant::now() - Duration::from_secs(60), cached: None, cached_at: Instant::now(), needs_focus: false }
+    Search { pid, switched_at: Instant::now(), at: Instant::now() - Duration::from_secs(60), cached: None, cached_at: Instant::now(), needs_focus: false }
 }
 static SEARCH: Mutex<Option<Search>> = Mutex::new(None);
 const SEARCH_BUDGET_NODES: usize = 3000;
 const SEARCH_DEADLINE: Duration = Duration::from_millis(250);
+
+/// When to run the (80-100 ms) window search for an app that gave us no text box.
+/// Measured on Claude and VS Code: the box is in the window tree but the search only
+/// ran at app switch and after clicks, so a box that gained focus a moment later (or
+/// whose tree was still being built) was missed until the next click.
+///  - never more often than every 400 ms;
+///  - right after a click or key press: yes;
+///  - for the first 10 s after switching to the app: every 1.5 s;
+///  - afterwards: every 5 s while the user is active (input in the last minute),
+///    every 30 s when idle.
+pub(crate) fn search_due(since_switch: Duration, since_last: Duration, input_2s: bool, input_60s: bool) -> bool {
+    if since_last <= Duration::from_millis(400) {
+        return false;
+    }
+    if input_2s {
+        return true;
+    }
+    if since_switch < Duration::from_secs(10) {
+        return since_last >= Duration::from_millis(1500);
+    }
+    since_last >= if input_60s { Duration::from_secs(5) } else { Duration::from_secs(30) }
+}
 
 fn find_focused_text(el: &Owned, depth: usize, nodes: &mut usize, deadline: Instant) -> Option<Owned> {
     if *nodes >= SEARCH_BUDGET_NODES || depth > 40 || Instant::now() > deadline {
@@ -236,16 +260,26 @@ fn find_focused_text(el: &Owned, depth: usize, nodes: &mut usize, deadline: Inst
     None
 }
 
+fn same_element(a: &Owned, b: &Owned) -> bool {
+    unsafe { core_foundation::base::CFEqual(a.0, b.0) != 0 }
+}
+
 fn search_window(app: &Owned) -> Option<Owned> {
     let deadline = Instant::now() + SEARCH_DEADLINE;
     let mut nodes = 0;
-    // The focused / main window first, then every other window (some apps keep their
-    // chat box in a window that is not reported as focused).
+    // The focused window first, then the main window and every other window (some apps
+    // keep their chat box in a window that is not reported as focused). A window already
+    // searched is not searched again (that tripled the cost: 250 ms instead of ~90 ms).
+    let mut done: Vec<Owned> = Vec::new();
     for name in ["AXFocusedWindow", "AXMainWindow"] {
         if let Some(win) = attr(app, name) {
+            if done.iter().any(|d| same_element(d, &win)) {
+                continue;
+            }
             if let Some(f) = find_focused_text(&win, 0, &mut nodes, deadline) {
                 return Some(f);
             }
+            done.push(win);
         }
     }
     let wins = attr(app, "AXWindows")?;
@@ -256,6 +290,9 @@ fn search_window(app: &Owned) -> Option<Owned> {
             let w = CFArrayGetValueAtIndex(arr, i) as CFTypeRef;
             CFRetain(w);
             let w = Owned(w);
+            if done.iter().any(|d| same_element(d, &w)) {
+                continue;
+            }
             if let Some(f) = find_focused_text(&w, 0, &mut nodes, deadline) {
                 return Some(f);
             }
@@ -275,8 +312,7 @@ fn focused_text_element(pid: i32, app: &Owned) -> Result<Owned, String> {
     }
     let mut guard = SEARCH.lock().unwrap();
     let st = guard.get_or_insert_with(|| fresh(pid));
-    let app_changed = st.pid != pid;
-    if app_changed {
+    if st.pid != pid {
         *st = fresh(pid);
     }
     // A click since we cached: look again at what is under the mouse.
@@ -297,8 +333,7 @@ fn focused_text_element(pid: i32, app: &Owned) -> Result<Owned, String> {
         }
         st.cached = None;
     }
-    let first_look = app_changed || st.at.elapsed() > Duration::from_secs(30);
-    if (first_look || recent_input(2.0)) && st.at.elapsed() > Duration::from_millis(400) {
+    if search_due(st.switched_at.elapsed(), st.at.elapsed(), recent_input(2.0), recent_input(60.0)) {
         st.at = Instant::now();
         if let Some(f) = search_window(app) {
             st.cached = Some(f.clone());
@@ -481,6 +516,38 @@ pub fn is_key(w: &WebviewWindow) -> bool {
 pub fn release_focus(_w: &WebviewWindow) {}
 
 #[cfg(test)]
+mod rules {
+    use super::search_due;
+    use std::time::Duration as D;
+
+    #[test]
+    fn search_never_runs_more_than_every_400ms() {
+        assert!(!search_due(D::from_secs(1), D::from_millis(300), true, true));
+        assert!(!search_due(D::from_secs(60), D::from_millis(400), true, true));
+    }
+
+    #[test]
+    fn search_runs_right_after_a_click_or_key() {
+        assert!(search_due(D::from_secs(60), D::from_millis(500), true, true));
+    }
+
+    #[test]
+    fn search_retries_every_1500ms_for_10s_after_switching_app() {
+        assert!(!search_due(D::from_secs(2), D::from_millis(1000), false, false));
+        assert!(search_due(D::from_secs(2), D::from_millis(1500), false, false));
+        assert!(search_due(D::from_secs(9), D::from_millis(1600), false, false));
+    }
+
+    #[test]
+    fn search_backs_off_after_10s_and_when_idle() {
+        assert!(!search_due(D::from_secs(11), D::from_millis(4900), false, true));
+        assert!(search_due(D::from_secs(11), D::from_secs(5), false, true));
+        assert!(!search_due(D::from_secs(11), D::from_secs(29), false, false));
+        assert!(search_due(D::from_secs(11), D::from_secs(30), false, false));
+    }
+}
+
+#[cfg(test)]
 mod live {
     use super::*;
 
@@ -521,6 +588,56 @@ mod live {
             let hit = hit_text_element(&app, cx, cy).and_then(|h| Some((point_attr(&h, "AXPosition")?, size_attr(&h, "AXSize")?)));
             println!("  box {:.0},{:.0} {:.0}x{:.0} -> hit-test at center: {}", p.x, p.y, sz.width, sz.height,
                 match hit { Some((hp, hs)) => format!("{:.0},{:.0} {:.0}x{:.0}", hp.x, hp.y, hs.width, hs.height), None => "NOTHING".into() });
+        }
+    }
+
+    /// Dev diagnostic: walk the app's windows and list elements that look editable
+    /// (have AXSelectedTextRange, or an AXEditableAncestor) with their role and size.
+    /// Roles and sizes only. `ECO_LIVE_PID=<pid> cargo test live_dump -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn live_dump() {
+        let pid: i32 = std::env::var("ECO_LIVE_PID").expect("set ECO_LIVE_PID").parse().unwrap();
+        let app = app_element(pid);
+        let mut seen = 0usize;
+        let mut roles = std::collections::BTreeMap::<String, usize>::new();
+        fn walk(el: &Owned, d: usize, seen: &mut usize, roles: &mut std::collections::BTreeMap<String, usize>) {
+            if *seen > 6000 || d > 40 { return; }
+            *seen += 1;
+            let role = str_attr(el, "AXRole").unwrap_or_else(|| "?".into());
+            *roles.entry(role.clone()).or_default() += 1;
+            let sel = attr(el, "AXSelectedTextRange").is_some();
+            let anc = attr(el, "AXEditableAncestor").is_some();
+            if sel || anc || is_text_role(&role) {
+                let sz = size_attr(el, "AXSize").map(|s| (s.width as i64, s.height as i64));
+                println!("  d={d} role={role} subrole={} selRange={sel} editableAncestor={anc} focused={} size={sz:?}",
+                    str_attr(el, "AXSubrole").unwrap_or_default(), attr_true(el, "AXFocused"));
+            }
+            if let Some(kids) = attr(el, "AXChildren") {
+                unsafe {
+                    use core_foundation::array::{CFArrayGetCount, CFArrayGetValueAtIndex};
+                    let arr = kids.0 as core_foundation::array::CFArrayRef;
+                    for i in 0..CFArrayGetCount(arr) {
+                        let c = CFArrayGetValueAtIndex(arr, i) as CFTypeRef;
+                        CFRetain(c);
+                        walk(&Owned(c), d + 1, seen, roles);
+                    }
+                }
+            }
+        }
+        for name in ["AXFocusedWindow", "AXMainWindow"] {
+            if let Some(w) = attr(&app, name) { println!("{name}:"); walk(&w, 0, &mut seen, &mut roles); break; }
+        }
+        println!("nodes={seen} roles={roles:?}");
+        let t = Instant::now();
+        let r = search_window(&app);
+        println!("search_window (250 ms budget): found={} in {} ms", r.is_some(), t.elapsed().as_millis());
+        for name in ["AXFocusedWindow", "AXMainWindow"] {
+            if let Some(w) = attr(&app, name) {
+                let (t, mut n) = (Instant::now(), 0usize);
+                let r = find_focused_text(&w, 0, &mut n, Instant::now() + Duration::from_secs(10));
+                println!("{name}: unlimited-time search found={} nodes={n} in {} ms", r.is_some(), t.elapsed().as_millis());
+            }
         }
     }
 
