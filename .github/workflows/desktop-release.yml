@@ -1,6 +1,6 @@
 # EcoPrompt Desktop release.
 # Trigger: push a tag like desktop-v0.1.0 (must equal the version in desktop/package.json).
-# Result: a universal Mac .dmg, a Windows NSIS -setup.exe, an .msi, a Linux .AppImage and
+# Result: a universal Mac .dmg, a Windows NSIS -setup.exe, a Linux .AppImage and
 # .deb, and SHA256SUMS.txt, attached to a GitHub Release. The release is created as a draft, and the final job
 # publishes it only after every build succeeded and the assets pass basic checks.
 # A version with a hyphen (desktop-v0.2.0-beta) is published as a prerelease, which the
@@ -85,8 +85,9 @@ jobs:
             args: --target universal-apple-darwin
           - platform: windows-latest
             rust_targets: ''
-            # NSIS -setup.exe is the main download; .msi is a free extra via WiX.
-            args: --bundles nsis,msi
+            # NSIS -setup.exe only. No .msi: WiX rejects a pre-release version such as
+            # 0.3.0-beta unless its identifier is numeric-only, which failed the beta build.
+            args: --bundles nsis
           # Ubuntu 22.04 on purpose: AppImage needs the oldest glibc and a WebKitGTK 4.1
           # distro (Tauri AppImage docs). Do not move this to ubuntu-latest.
           - platform: ubuntu-22.04
@@ -224,7 +225,7 @@ jobs:
           gh api "repos/$REPO/releases/$RID/assets" --paginate \
             --jq '.[] | "\(.name) \(.size)"' > assets.txt
           cat assets.txt
-          for pat in '\.dmg [0-9]' '-setup\.exe [0-9]' '\.msi [0-9]' '\.AppImage [0-9]' '\.deb [0-9]' '^SHA256SUMS\.txt [0-9]'; do
+          for pat in '\.dmg [0-9]' '-setup\.exe [0-9]' '\.AppImage [0-9]' '\.deb [0-9]' '^SHA256SUMS\.txt [0-9]'; do
             grep -Eq "$pat" assets.txt || { echo "missing asset matching: $pat"; exit 1; }
           done
           # Installers must be real files, not empty or truncated uploads.

@@ -31,7 +31,7 @@ Push a new `desktop-v*` tag. The Mac job signs and notarizes (a few extra minute
 
 ## Windows
 
-Cost: Azure Artifact Signing (formerly Trusted Signing) from about 10 USD/month for eligible organizations, or an OV certificate at roughly 220-500 USD/year (unverified reseller prices). EV no longer removes SmartScreen warnings (Microsoft, 2026-12-01: https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation); both kinds build reputation over time. The Microsoft Store does not sign .exe/.msi installers, so a Store submission of those also needs one of these. Not wired into the workflow yet because it depends on which provider is chosen.
+Cost: Azure Artifact Signing (formerly Trusted Signing) from about 10 USD/month for eligible organizations, or an OV certificate at roughly 220-500 USD/year (unverified reseller prices). EV no longer removes SmartScreen warnings (Microsoft, 2026-12-01: https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation); both kinds build reputation over time. The Microsoft Store does not sign .exe installers, so a Store submission of those also needs one of these. Not wired into the workflow yet because it depends on which provider is chosen.
 
 ## Auto-update
 
