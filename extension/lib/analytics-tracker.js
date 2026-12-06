@@ -31,18 +31,6 @@ async function ecoGetOrCreateAnonymousUserId() {
   return userId;
 }
 
-function ecoEstimateTokens(text) {
-  if (!text || typeof text !== "string") return 0;
-
-  const words = text.trim().split(/\s+/).filter(Boolean).length;
-  const chars = text.length;
-
-  const charEstimate = Math.ceil(chars / 4);
-  const wordEstimate = Math.ceil(words * 1.3);
-
-  return Math.max(charEstimate, wordEstimate);
-}
-
 async function ecoSaveEventLocally(event) {
   const existingEvents =
     (await ecoGetStorageValue(ECO_ANALYTICS_KEYS.LOCAL_EVENTS)) || [];
@@ -98,9 +86,12 @@ async function ecoTrackPromptOptimization({
   const date = timestamp.slice(0, 10);
   const month = timestamp.slice(0, 7);
 
-  const originalTokens = ecoEstimateTokens(safeOriginalPrompt);
-  const optimizedTokens = ecoEstimateTokens(safeOptimizedPrompt);
-  const tokensSaved = Math.max(originalTokens - optimizedTokens, 0);
+  // Same numbers the popup shows: token-counter.js is the only counter.
+  const {
+    original: originalTokens,
+    optimized: optimizedTokens,
+    saved: tokensSaved
+  } = getTokenStats(safeOriginalPrompt, safeOptimizedPrompt);
 
   const reductionPercent =
     originalTokens > 0
@@ -119,6 +110,7 @@ async function ecoTrackPromptOptimization({
     optimizedTokens,
     tokensSaved,
     reductionPercent,
+    counterVersion: COUNTER_VERSION,
 
     originalCharacters: safeOriginalPrompt.length,
     optimizedCharacters: safeOptimizedPrompt.length,
@@ -149,4 +141,3 @@ async function ecoTrackPromptOptimization({
 }
 
 window.ecoTrackPromptOptimization = ecoTrackPromptOptimization;
-window.ecoEstimateTokens = ecoEstimateTokens;

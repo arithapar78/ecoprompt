@@ -58,8 +58,3 @@ function estimateWatts(metrics) {
 
   return Math.round(total * 100) / 100;
 }
-
-// Keep the old token estimator in case it's needed later.
-function estimateTokens(text) {
-  return Math.ceil(text.length / 4);
-}

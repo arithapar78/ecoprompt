@@ -255,10 +255,62 @@ check(badEntries.length === 0, 'no standalone negation on REMOVAL_WORDS',
 
 console.log('');
 
-// ── Verdict ──────────────────────────────────────────────────────────────────
+// ── Analytics events use the same counter as the popup ───────────────────────
+// Loads token-counter.js + analytics-tracker.js the way popup.html does, with stubbed
+// chrome.storage / fetch, and checks the event's numbers equal getTokenStats().
 
-if (failures) {
-  console.error(`FAILED — ${failures} of ${checks} assertions failed\n`);
-  process.exit(1);
+async function analyticsChecks() {
+  const store = {};
+  const sent = [];
+  const sb = {
+    window: {}, console: { log() {}, warn() {}, error() {} },
+    crypto: require('crypto').webcrypto,
+    fetch: async (_u, o) => { sent.push(JSON.parse(o.body)); return { ok: true, json: async () => ({}) }; },
+    chrome: {
+      runtime: { getManifest: () => ({ version: 'test' }) },
+      storage: { local: {
+        get: async (k) => ({ [k]: store[k] }),
+        set: async (o) => { Object.assign(store, o); },
+      } },
+    },
+  };
+  sb.window = sb;
+  vm.createContext(sb);
+  for (const f of ['token-counter.js', 'analytics-tracker.js']) {
+    vm.runInContext(fs.readFileSync(path.join(LIB, f), 'utf8'), sb, { filename: f });
+  }
+  store.ecoPromptAnalyticsConsent = true;
+  const stats = vm.runInContext('getTokenStats', sb);
+  const cases = {
+    empty: ['', ''],
+    emoji: ['Hey 😀 can you please make this sound nicer 🙏 thanks!!!', 'Make this nicer 🙏'],
+    long: ['Please kindly explain this thing. '.repeat(300).slice(0, 10000), 'Explain this thing. '.repeat(300).slice(0, 4000)],
+    words: ['a b c d e f g h i j k l m n o p q r s t', 'a b c d e'],  // old formula read words*1.3 here
+  };
+  check(cases.long[0].length === 10000, 'analytics: 10,000-char fixture is 10,000 chars');
+  for (const [name, [o, p2]] of Object.entries(cases)) {
+    sent.length = 0;
+    await sb.window.ecoTrackPromptOptimization({ originalPrompt: o, optimizedPrompt: p2 });
+    const ev = sent[0];
+    const want = stats(o, p2);
+    check(!!ev, `analytics(${name}): event sent`);
+    if (!ev) continue;
+    check(ev.originalTokens === want.original && ev.optimizedTokens === want.optimized && ev.tokensSaved === want.saved,
+      `analytics(${name}): event tokens equal getTokenStats`,
+      JSON.stringify({ ev: [ev.originalTokens, ev.optimizedTokens, ev.tokensSaved], want }));
+    check(ev.originalTokens === (o ? Math.ceil(o.length / 4) : 0), `analytics(${name}): original = ceil(chars/4)`);
+    check(ev.counterVersion === 2, `analytics(${name}): counterVersion is 2`);
+  }
+  check(stats('', '').original === 0 && stats('', '').saved === 0, 'empty text counts 0');
+  check(sb.window.ecoEstimateTokens === undefined, 'analytics-tracker has no private token estimator');
 }
-console.log(`PASSED — all ${checks} assertions passed\n`);
+
+analyticsChecks().then(() => {
+  // ── Verdict ──────────────────────────────────────────────────────────────────
+
+  if (failures) {
+    console.error(`FAILED — ${failures} of ${checks} assertions failed\n`);
+    process.exit(1);
+  }
+  console.log(`PASSED — all ${checks} assertions passed\n`);
+}).catch((e) => { console.error(e); process.exit(1); });
