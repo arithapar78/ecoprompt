@@ -221,6 +221,7 @@ main {
   letter-spacing: -.5px;
 }
 .stat-sub { font-size: 12px; color: var(--text-muted); }
+.stat-note { font-size: 12px; color: var(--text-muted); margin: -8px 0 16px; }
 
 /* Impact section */
 .impact-section h2 { font-size: 16px; font-weight: 700; margin-bottom: 16px; color: var(--navy); }

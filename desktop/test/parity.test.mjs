@@ -55,6 +55,26 @@ for (const [name, text] of Object.entries(PROMPTS)) {
 }
 assert.ok(n >= 15, 'need at least 15 prompts');
 
+// Token counter: vendored copy equals the extension's and the agreed formula,
+// ceil(chars / 4), 0 for empty text. (Rust never counts tokens: it receives these numbers.)
+const ctx = (dir) => {
+  const sb = { window: {}, console };
+  vm.createContext(sb);
+  vm.runInContext(readFileSync(join(dir, 'token-counter.js'), 'utf8') + '\n;this.__c = { countTokens, getTokenStats };', sb);
+  return sb.__c;
+};
+const tcO = ctx(ORIG), tcV = ctx(VEND);
+const tokenCases = [...Object.values(PROMPTS), 'a b c d e f g h i j k l m n o p q r s t', 'x'.repeat(10000), '😀'.repeat(50)];
+for (const text of tokenCases) {
+  const want = text ? Math.ceil(text.length / 4) : 0;
+  assert.equal(tcO.countTokens(text), want);
+  assert.equal(tcV.countTokens(text), want);
+  assert.equal(tcV.countTokens(text), vend.calculateSavings(text, '').originalTokens);
+  assert.equal(JSON.stringify(tcV.getTokenStats(text, text.slice(0, 10))), JSON.stringify(tcO.getTokenStats(text, text.slice(0, 10))));
+}
+assert.equal(tcV.countTokens(''), 0);
+console.log(`token counter parity OK: ${tokenCases.length} texts`);
+
 // SYNC.json hashes match the vendored files.
 const sync = JSON.parse(readFileSync(join(VEND, 'SYNC.json'), 'utf8'));
 for (const f of FILES) {

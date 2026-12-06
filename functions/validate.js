@@ -24,6 +24,8 @@ const ID_RE = /^[A-Za-z0-9_-]{1,128}$/; // safe Firestore doc id, no '/'
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_RE = /^\d{4}-\d{2}$/;
 const MAX_STR = 32;
+// counterVersion: which token estimate produced the counts. Missing = 1 (old estimate).
+const DEFAULT_COUNTER_VERSION = 1;
 const MAX_CHARS = 10000000;
 
 const isInt = (v, max) => Number.isInteger(v) && v >= 0 && v < max;
@@ -87,6 +89,14 @@ function validateEvent(data) {
       if (typeof data[k] !== "string" || data[k].length > MAX_STR) return bad(`Invalid ${k}`);
       event[k] = data[k];
     }
+  }
+
+  if (data.counterVersion === undefined) {
+    event.counterVersion = DEFAULT_COUNTER_VERSION;
+  } else if (!Number.isInteger(data.counterVersion) || data.counterVersion < 1 || data.counterVersion > 10) {
+    return bad("Invalid counterVersion");
+  } else {
+    event.counterVersion = data.counterVersion;
   }
 
   const listed = (key, allowed, dflt) => {

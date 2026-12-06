@@ -177,3 +177,16 @@ test("stats: legacy docs fold into EcoPrompt/optimize; platform filter", () => {
   assert.equal(sliceForPlatform(mixed, "all").tokensSaved, 50);
   assert.equal(sliceForPlatform({}, "all").tokensSaved, 0);
 });
+
+test("counterVersion: present, missing (=1) and out of range", async () => {
+  assert.equal(validateEvent(oldEvent({ counterVersion: 2 })).event.counterVersion, 2);
+  assert.equal(validateEvent(oldEvent()).event.counterVersion, 1);          // old events still validate
+  assert.equal(validateEvent(desktopInsert({ counterVersion: 10 })).ok, true);
+  for (const bad of [0, 11, -1, 1.5, "2", null, NaN, [2]]) {
+    assert.equal(validateEvent(oldEvent({ counterVersion: bad })).ok, false, String(bad));
+  }
+  const db = createDb();
+  assert.equal((await run(db, oldEvent({ eventId: "cv1", counterVersion: 2 }))).statusCode, 200);
+  assert.equal(db.store.get("optimizationEvents/cv1").counterVersion, 2);
+  assert.equal((await run(db, oldEvent({ eventId: "cv2", counterVersion: 99 }))).statusCode, 400);
+});

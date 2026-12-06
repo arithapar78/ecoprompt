@@ -20,6 +20,7 @@ Optional (new):
 | `action` | `optimize`, `insert` | `optimize` |
 | `insertOutcome` | `inserted`, `copied` (only with `action: "insert"`) | none |
 | `appVersion` | string, max 32 chars | none |
+| `counterVersion` | integer 1..10: which token estimate made the counts. 2 = `ceil(chars / 4)` (extension 10.1.3+ and desktop). Out of range or not an integer: 400. | `1` (old estimate; old events are not rewritten) |
 
 Unknown fields are dropped (not stored). Old extension-format events are accepted unchanged.
 

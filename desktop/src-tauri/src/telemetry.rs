@@ -50,7 +50,14 @@ pub struct Event {
     pub action: String,
     pub insert_outcome: String,
     pub app_version: String,
+    /// Token counter used for the counts: 2 = ceil(chars / 4), same as the extension.
+    /// Events queued by older builds lack it and used the same formula, so they read as 2.
+    #[serde(default = "counter_version_default")]
+    pub counter_version: u32,
 }
+
+pub const COUNTER_VERSION: u32 = 2;
+fn counter_version_default() -> u32 { COUNTER_VERSION }
 
 /// What the webview reports after an Insert: numbers and two short labels, nothing else.
 #[derive(Deserialize, Debug)]
@@ -153,6 +160,7 @@ pub fn build_event(
         action: "insert".into(),
         insert_outcome: i.outcome.clone(),
         app_version: app_version.chars().take(32).collect(),
+        counter_version: COUNTER_VERSION,
     })
 }
 
@@ -535,12 +543,22 @@ mod tests {
     }
 
     #[test]
+    fn event_carries_counter_version_2_and_old_queued_events_read_as_2() {
+        let e = build_event(&input(), "eco_0123456789abcdef", "evt_1_abc".into(), now(), "0.3.0-beta").unwrap();
+        assert_eq!(serde_json::to_value(&e).unwrap()["counterVersion"], 2);
+        let mut v = serde_json::to_value(&e).unwrap();
+        v.as_object_mut().unwrap().remove("counterVersion");
+        let old: Event = serde_json::from_value(v).unwrap();
+        assert_eq!(old.counter_version, 2);
+    }
+
+    #[test]
     fn serialized_event_has_exactly_the_agreed_keys_and_no_text_fields() {
         let e = build_event(&input(), "eco_0123456789abcdef", "evt_1_abc".into(), now(), "0.3.0-beta").unwrap();
         let v = serde_json::to_value(&e).unwrap();
         let mut keys: Vec<&str> = v.as_object().unwrap().keys().map(|k| k.as_str()).collect();
         keys.sort();
-        let mut want = vec!["userId", "eventId", "timestamp", "date", "month", "originalTokens", "optimizedTokens", "tokensSaved", "reductionPercent", "originalCharacters", "optimizedCharacters", "charactersSaved", "optimizationMode", "platform", "source", "action", "insertOutcome", "appVersion"];
+        let mut want = vec!["userId", "eventId", "timestamp", "date", "month", "originalTokens", "optimizedTokens", "tokensSaved", "reductionPercent", "originalCharacters", "optimizedCharacters", "charactersSaved", "optimizationMode", "platform", "source", "action", "insertOutcome", "appVersion", "counterVersion"];
         want.sort();
         assert_eq!(keys, want);
         // Every value is a number or one of the short labels: nothing could carry a prompt.
