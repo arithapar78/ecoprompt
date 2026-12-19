@@ -142,11 +142,17 @@ if (tauri) {
     try { await invoke('set_widget_enabled', { enabled: wToggle.checked }); } catch (_) { wToggle.checked = !wToggle.checked; }
     refreshWidget();
   });
+  let asked = false;
   async function grant() {
-    await invoke('request_accessibility');
+    // First click: macOS shows its own permission box (it adds EcoPrompt to the list with
+    // its switch, and the box has an "Open System Settings" button). Clicking again opens
+    // the Settings pane directly.
+    if (asked) await invoke('open_accessibility_settings');
+    else await invoke('request_accessibility');
+    asked = true;
     wHint.hidden = false;
     wHint.textContent = IS_MAC
-      ? 'In System Settings → Privacy & Security → Accessibility, turn on EcoPrompt, then come back here. If EcoPrompt is already listed (or after an update), select it, click the − button to remove it, then click + and add EcoPrompt again. Unsigned apps lose this permission when they change.'
+      ? 'Click “Open System Settings” in the box macOS just showed, then switch EcoPrompt on. No box, or no EcoPrompt in the list? Click the button again to open the list yourself.'
       : '';
   }
   wGrant.addEventListener('click', grant);

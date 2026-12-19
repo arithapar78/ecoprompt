@@ -622,6 +622,11 @@ pub fn request_accessibility() {
     os::request_permission();
 }
 
+#[tauri::command]
+pub fn open_accessibility_settings() {
+    os::open_settings();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

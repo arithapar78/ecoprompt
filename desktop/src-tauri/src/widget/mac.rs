@@ -104,13 +104,18 @@ pub fn trusted() -> bool {
     unsafe { AXIsProcessTrusted() }
 }
 
-/// Shows the system "would like to control this computer" prompt and opens the pane.
+/// Shows the system "would like to control this computer" prompt. That prompt adds EcoPrompt
+/// to the Accessibility list with its switch; it has its own "Open System Settings" button.
 pub fn request_permission() {
     unsafe {
         let key = CFString::wrap_under_get_rule(kAXTrustedCheckOptionPrompt);
         let opts = CFDictionary::from_CFType_pairs(&[(key.as_CFType(), CFBoolean::true_value().as_CFType())]);
         AXIsProcessTrustedWithOptions(opts.as_concrete_TypeRef() as *const c_void);
     }
+}
+
+/// Opens System Settings at the Accessibility pane (only when the user asks for it).
+pub fn open_settings() {
     let _ = std::process::Command::new("open")
         .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
         .spawn();

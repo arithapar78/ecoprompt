@@ -734,6 +734,7 @@ pub fn run() {
             widget::widget_status,
             widget::set_widget_enabled,
             widget::request_accessibility,
+            widget::open_accessibility_settings,
             widget::widget_expand,
             widget::widget_collapse,
             widget::widget_insert,
