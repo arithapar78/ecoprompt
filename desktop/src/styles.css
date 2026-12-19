@@ -235,3 +235,14 @@ kbd { font: inherit; font-weight: 500; opacity: .7; margin-left: 6px; }
   .content { padding: 16px; }
 }
 .r-actions { display: flex; gap: 8px; align-items: center; }
+
+/* ── Compact mode (small always-on-top window) ───────────────── */
+html.compact .tabs, html.compact .chip, html.compact .banner, html.compact .page-head,
+html.compact #tab-settings, html.compact .statgrid, html.compact .datalist { display: none; }
+html.compact .topbar { gap: 8px; padding: 0 10px; }
+html.mac.compact .topbar { padding-left: 78px; }
+html.compact .brand-name { display: none; }
+html.compact .content { padding: 10px; }
+html.compact .textarea { min-height: 90px; height: 90px; }
+html.compact .panes { grid-template-columns: 1fr; }
+html.compact #view-energy, html.compact #view-settings { display: none; }

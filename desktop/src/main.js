@@ -284,3 +284,19 @@ if (tauri) {
 
 initEnergy();
 initDebug();
+
+// Compact mode: shrink the window to a small always-on-top strip, and back.
+(() => {
+  const btn = $('compact-btn');
+  const invoke = window.__TAURI__?.core?.invoke;
+  if (!btn || !invoke) return;
+  btn.addEventListener('click', async () => {
+    const on = !document.documentElement.classList.contains('compact');
+    try { await invoke('set_compact', { compact: on }); } catch (_) { return; }
+    document.documentElement.classList.toggle('compact', on);
+    btn.setAttribute('aria-pressed', String(on));
+    btn.title = on ? 'Restore full size' : 'Shrink to a small window (stays on top)';
+    btn.setAttribute('aria-label', btn.title);
+    if (on) document.getElementById('tab-optimizer')?.click();
+  });
+})();
