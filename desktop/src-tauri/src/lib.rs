@@ -581,6 +581,37 @@ pub(crate) fn weekly_due(enabled: bool, last_check: u64, now: u64) -> bool {
     enabled && now.saturating_sub(last_check) >= WEEK_SECS
 }
 
+/// Compact mode: shrink the main window to a small always-on-top strip so it stays out of
+/// the way while editing elsewhere; turning it off restores the previous size and position.
+#[tauri::command]
+fn set_compact(app: AppHandle, compact: bool) -> Result<(), String> {
+    use std::sync::{Mutex, OnceLock};
+    static SAVED: OnceLock<Mutex<Option<(tauri::PhysicalSize<u32>, tauri::PhysicalPosition<i32>)>>> = OnceLock::new();
+    let saved = SAVED.get_or_init(|| Mutex::new(None));
+    let w = app.get_webview_window("main").ok_or("no main window")?;
+    let mut slot = saved.lock().unwrap();
+    if compact {
+        if slot.is_none() {
+            if let (Ok(sz), Ok(pos)) = (w.outer_size(), w.outer_position()) {
+                *slot = Some((sz, pos));
+            }
+        }
+        let _ = w.set_min_size(Some(tauri::LogicalSize::new(300.0, 240.0)));
+        let _ = w.set_size(tauri::LogicalSize::new(340.0, 300.0));
+        let _ = w.set_always_on_top(true);
+    } else {
+        let _ = w.set_always_on_top(false);
+        let _ = w.set_min_size(Some(tauri::LogicalSize::new(760.0, 560.0)));
+        if let Some((sz, pos)) = slot.take() {
+            let _ = w.set_size(sz);
+            let _ = w.set_position(pos);
+        } else {
+            let _ = w.set_size(tauri::LogicalSize::new(1040.0, 720.0));
+        }
+    }
+    Ok(())
+}
+
 #[tauri::command]
 fn set_weekly_update_check(app: AppHandle, enabled: bool) -> Result<(), String> {
     let path = settings_path(&app);
@@ -708,7 +739,8 @@ pub fn run() {
             widget::widget_insert,
             check_update,
             install_update,
-            set_weekly_update_check
+            set_weekly_update_check,
+            set_compact
         ])
         .on_window_event(|window, event| {
             // Closing the main window hides it; the app keeps running in the tray.

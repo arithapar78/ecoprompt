@@ -432,10 +432,21 @@ extern "C-unwind" fn no(_this: &AnyObject, _cmd: Sel) -> Bool {
 
 static PANEL_CLASS: OnceLock<Option<&'static AnyClass>> = OnceLock::new();
 
-fn panel_class() -> Option<&'static AnyClass> {
+/// `target_size` is the instance size of the window class being converted. objc2 requires
+/// the old and new class sizes to be equal, so the subclass is padded with spare ivars
+/// when the window class (tao's) is larger than NSPanel.
+fn panel_class(target_size: usize) -> Option<&'static AnyClass> {
     *PANEL_CLASS.get_or_init(|| {
         let ns_panel = AnyClass::get(c"NSPanel")?;
         let mut b = ClassBuilder::new(c"EcoWidgetPanel", ns_panel)?;
+        let word = std::mem::size_of::<usize>();
+        let base = ns_panel.instance_size();
+        if target_size > base && (target_size - base) % word == 0 {
+            for i in 0..(target_size - base) / word {
+                let name = std::ffi::CString::new(format!("_ecoPad{i}")).ok()?;
+                b.add_ivar::<usize>(&name);
+            }
+        }
         unsafe {
             b.add_method(sel!(canBecomeKeyWindow), yes as extern "C-unwind" fn(_, _) -> Bool);
             b.add_method(sel!(canBecomeMainWindow), no as extern "C-unwind" fn(_, _) -> Bool);
@@ -451,12 +462,13 @@ fn raw(w: &WebviewWindow) -> Option<&'static AnyObject> {
 
 /// Main thread only.
 pub fn init_window(w: &WebviewWindow) {
-    let (Some(win), Some(cls)) = (raw(w), panel_class()) else {
+    let Some(win) = raw(w) else { return };
+    let Some(cls) = panel_class(win.class().instance_size()) else {
         log::warn!("widget: could not create panel class; falling back to a normal window");
         return;
     };
-    if cls.instance_size() > win.class().instance_size() {
-        log::warn!("widget: panel class is larger than the window class; not converting");
+    if cls.instance_size() != win.class().instance_size() {
+        log::warn!("widget: panel class size {} differs from window class size {}; not converting", cls.instance_size(), win.class().instance_size());
         return;
     }
     unsafe {
