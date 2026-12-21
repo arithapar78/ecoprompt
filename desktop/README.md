@@ -25,7 +25,7 @@ npm run tauri dev        # first run compiles ~345 crates (about 1 min)
 ## Icons
 
 ```sh
-npm run tauri icon ../extension/assets/logo.png
+npm run tauri icon -- ../design/logo/app-icon.svg   # then discard the ios/ and android/ folders
 ```
 
 Windows builds run through GitHub Actions (added in Phase 4).
@@ -44,7 +44,7 @@ node ../extension/test/optimizer-test.js   # extension's own tests (run from rep
 - Default shortcut `Cmd+Shift+E` (Mac) / `Ctrl+Shift+E` (Windows); change it under Settings in the main window. Stored in `settings.json` in the app config dir.
 - Flow: Rust reads the clipboard, asks the (hidden) webview to run the rules optimizer, writes the result back, shows a toast with Undo (30 s). Clipboard only: no keystroke simulation, so no Accessibility permission.
 - Logs: `~/Library/Logs/com.learntav.ecoprompt/`. `ECOPROMPT_DEBUG=1` for debug level. Prompt text is never logged.
-- Rust tests: `cd src-tauri && cargo test`. Tray icon source: `node scripts/make-tray-icon.mjs`.
+- Rust tests: `cd src-tauri && cargo test`. Tray icon source: `../design/logo/mark.svg` at 44 px (black on transparent).
 
 ## Menu bar panel and widget
 
