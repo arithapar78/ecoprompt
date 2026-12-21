@@ -129,10 +129,10 @@
    * changing one here changes both, which is the point.
    */
   function formatSavings(stats) {
-    // Energy: µWh below 1 mWh, else Wh — the unit label switches with it.
+    // Energy: mWh below 0.001 Wh, else Wh — the unit label switches with it.
     const wh = stats.energySavedWh;
     const energyValue = wh < 0.001 ? (wh * 1000).toFixed(4) : wh.toFixed(6);
-    const energyUnit  = wh < 0.001 ? 'µWh' : 'Wh';
+    const energyUnit  = wh < 0.001 ? 'mWh' : 'Wh';
 
     return {
       energyValue,

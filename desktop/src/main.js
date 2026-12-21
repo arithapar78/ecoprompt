@@ -21,7 +21,7 @@ function formatSavings(s) {
   const wh = s.energySavedWh;
   return {
     energy: wh < 0.001 ? (wh * 1000).toFixed(4) : wh.toFixed(6),
-    unit: wh < 0.001 ? 'µWh' : 'Wh',
+    unit: wh < 0.001 ? 'mWh' : 'Wh',
     water: (s.waterSavedLiters * 1000).toFixed(4),
     co2: (s.co2SavedGrams * 1000).toFixed(3),
   };

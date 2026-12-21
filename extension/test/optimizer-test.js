@@ -271,6 +271,7 @@ async function analyticsChecks() {
       storage: { local: {
         get: async (k) => ({ [k]: store[k] }),
         set: async (o) => { Object.assign(store, o); },
+        remove: async (k) => { delete store[k]; },
       } },
     },
   };
@@ -279,7 +280,22 @@ async function analyticsChecks() {
   for (const f of ['token-counter.js', 'analytics-tracker.js']) {
     vm.runInContext(fs.readFileSync(path.join(LIB, f), 'utf8'), sb, { filename: f });
   }
+  // Opt-in: no choice, the old auto-enabled key, and "off" must all send nothing.
+  const track = () => sb.window.ecoTrackPromptOptimization({ originalPrompt: 'please help me', optimizedPrompt: 'help me' });
+  await track();
+  check(sent.length === 0, 'analytics: nothing is sent before the user chooses');
   store.ecoPromptAnalyticsConsent = true;
+  await track();
+  check(sent.length === 0, 'analytics: the old auto-enabled setting does not count as consent');
+  await sb.window.ecoSetShareConsent(false);
+  await track();
+  check(sent.length === 0, 'analytics: nothing is sent when sharing is off');
+  await sb.window.ecoSetShareConsent(true);
+  await track();
+  check(sent.length === 1, 'analytics: sent once after the user turns sharing on');
+  check(!JSON.stringify(sent).includes('help me'), 'analytics: event contains no prompt text');
+  check(!/ecoPrompt(AnalyticsConsent|ShareCounts)/.test(
+    fs.readFileSync(path.join(LIB, '..', 'popup', 'popup.js'), 'utf8')), 'analytics: popup never sets consent by itself');
   const stats = vm.runInContext('getTokenStats', sb);
   const cases = {
     empty: ['', ''],

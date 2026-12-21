@@ -694,6 +694,15 @@ document.getElementById('clear-btn').addEventListener('click', async () => {
   await loadAndRender();
 });
 
+// ── About: version and the opt-in sharing switch ─────────────────────────────
+
+document.getElementById('about-version').textContent =
+  `Version ${chrome.runtime.getManifest().version}`;
+
+const shareToggle = document.getElementById('share-toggle');
+window.ecoGetShareConsent().then((on) => { shareToggle.checked = on; });
+shareToggle.addEventListener('change', () => window.ecoSetShareConsent(shareToggle.checked));
+
 // ── Resize ──────────────────────────────────────────────────────────────────
 
 let resizeTimer = null;

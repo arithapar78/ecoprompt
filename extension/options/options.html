@@ -113,7 +113,7 @@
           <div class="method-icon">💻</div>
           <div class="method-body">
             <div class="method-name">Frontend Heuristic</div>
-            <div class="method-detail">DOM mutations, network bytes, and media activity are sampled every 10 s. The result is a device-side power draw in the 0.1–5 W range, scaled by observed activity level.</div>
+            <div class="method-detail">DOM mutations, network bytes, and media activity are sampled in short bursts and reported every 30 s. The result is a device-side power draw in the 0.1–5 W range, scaled by observed activity level.</div>
             <div class="method-accuracy"><span class="badge badge-yellow">±30%</span> vs measured browser idle/active power</div>
           </div>
         </div>
@@ -209,7 +209,7 @@
         <img src="../assets/logo.png" class="about-logo" alt="EcoPrompt logo" />
         <div class="about-hero-text">
           <div class="about-name">EcoPrompt</div>
-          <div class="about-version">Version 10.0.0</div>
+          <div class="about-version" id="about-version">Version</div>
           <div class="about-tagline">Minimal prompt optimizer and energy tracker for AI tools.</div>
         </div>
       </div>
@@ -227,11 +227,15 @@
         <div class="about-card">
           <div class="about-card-title">Privacy</div>
           <ul class="about-list">
-            <li>All data stored locally via <code>chrome.storage.local</code></li>
-            <li>No personal data leaves your browser</li>
-            <li>Prompt optimization runs entirely client-side</li>
-            <li>History is capped at 120 entries (~20 min)</li>
+            <li>Energy history is stored locally via <code>chrome.storage.local</code></li>
+            <li>Your prompts are optimized in your browser and the text is never sent anywhere</li>
+            <li>History is capped at 2,880 samples (about 24 hours), plus daily totals</li>
           </ul>
+          <label class="share-toggle">
+            <input type="checkbox" id="share-toggle" />
+            <span>Share anonymous token counts</span>
+          </label>
+          <p class="share-note">Off unless you turn it on. When on, each Optimize sends only numbers and labels: token and character counts, the date and time, the extension version and a random ID. Never your text or the sites you visit.</p>
         </div>
       </div>
 
@@ -240,7 +244,7 @@
         <div class="arch-flow">
           <div class="arch-step">
             <div class="arch-label">Content Script</div>
-            <div class="arch-desc">Collects DOM, network &amp; media metrics every 10 s</div>
+            <div class="arch-desc">Collects DOM, network &amp; media metrics every 30 s</div>
           </div>
           <div class="arch-arrow">→</div>
           <div class="arch-step">
