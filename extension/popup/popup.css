@@ -27,8 +27,8 @@ body {
   --accent-ink: var(--eco-accent-ink);
   --accent-soft: var(--eco-accent-soft);
   --accent-ring: var(--eco-accent-ring);
-  --radius: 16px;
-  --radius-sm: 12px;
+  --radius: var(--eco-r-card);
+  --radius-sm: var(--eco-r-field);
   --shadow: var(--eco-shadow);
   --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
   --fs-label: 11px;
@@ -36,8 +36,8 @@ body {
   --fs-display: 64px;
 
   /* sizes used by lib/optimizer-ui.css */
-  --eco-radius: 16px;
-  --eco-radius-sm: 12px;
+  --eco-radius: var(--eco-r-card);
+  --eco-radius-sm: var(--eco-r-field);
   --eco-fs-label: 11px;
   --eco-fs-body: 14px;
   --eco-gap: 14px;
@@ -132,7 +132,7 @@ body {
 .segmented {
   display: flex;
   margin-left: auto;
-  border-radius: 999px;
+  border-radius: var(--eco-r-pill);
   background: var(--eco-surface-2);
   border: 0;
   padding: 3px;
@@ -144,7 +144,7 @@ body {
   background: transparent;
   font: inherit;
   letter-spacing: 0.01em;
-  border-radius: 999px;
+  border-radius: var(--eco-r-pill);
   cursor: pointer;
   white-space: nowrap;
   font-size: 12px;
@@ -196,7 +196,7 @@ body {
   cursor: pointer;
   width: 28px;
   height: 28px;
-  border-radius: 999px;
+  border-radius: var(--eco-r-pill);
   color: var(--eco-text-2);
   transition: background-color .18s, transform .18s, border-color .18s;
 }
@@ -235,7 +235,7 @@ body.light .ico-sun { display: block; }
 .card {
   background: var(--eco-surface);
   border: 1px solid var(--eco-border);
-  border-radius: 16px;
+  border-radius: var(--eco-r-card);
   box-shadow: var(--eco-shadow);
   padding: 16px;
 }
@@ -243,7 +243,7 @@ body.light .ico-sun { display: block; }
 .card-label {
   display: block;
   margin-bottom: var(--s3);
-  font-family: var(--eco-mono);
+  font-family: var(--eco-mono); font-variation-settings: "MONO" 1;
   font-size: 11px;
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -254,20 +254,19 @@ body.light .ico-sun { display: block; }
 /* ── Hero energy card ───────────────────────────────────────────────────── */
 
 .card--hero {
-  background: none;
-  border: 0;
-  box-shadow: none;
-  text-align: center;
-  padding: 10px 0 4px;
+  /* the readout: the one dark panel, for the live power figure */
+  background: var(--eco-readout);
+  border-color: transparent;
+  color: var(--eco-readout-1);
   position: relative;
 }
 
 .energy-value {
   font-variant-numeric: tabular-nums;
-  color: var(--text);
-  font-size: 64px;
+  color: var(--eco-readout-1);
+  font-size: 60px;
   font-weight: 800;
-  letter-spacing: -.055em;
+  letter-spacing: -.04em;
   line-height: 1;
 }
 
@@ -275,14 +274,14 @@ body.light .ico-sun { display: block; }
   letter-spacing: 0;
   font-size: 24px;
   font-weight: 800;
-  color: var(--eco-accent);
+  color: var(--eco-spark);
 }
 
 .hero-note {
   margin: var(--s2) 0 0;
   font-size: 13px;
-  color: var(--eco-text-2);
-  margin-top: 14px;
+  color: var(--eco-readout-2);
+  margin-top: 10px;
 }
 
 .status-pill {
@@ -291,7 +290,7 @@ body.light .ico-sun { display: block; }
   gap: 6px;
   margin-top: var(--s3);
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: var(--eco-r-pill);
   background: var(--eco-accent-soft);
   border: 0;
   color: var(--eco-accent);
@@ -316,9 +315,8 @@ body.light .ico-sun { display: block; }
   padding: var(--s2) var(--s3);
   border: 1px solid var(--border);
   background: var(--eco-surface);
-  border-color: var(--eco-border);
-  border-radius: 12px;
-  justify-content: center;
+  border-color: transparent;
+  border-radius: var(--eco-r-field);
 }
 
 .ai-chip-ico {
@@ -372,7 +370,7 @@ body.light .ico-sun { display: block; }
   flex: none;
   width: 32px;
   height: 32px;
-  border-radius: 10px;
+  border-radius: var(--eco-r-pill);
   background: var(--eco-accent-soft);
   color: var(--eco-accent);
 }
@@ -571,7 +569,7 @@ textarea#original-prompt:focus {
 .output-text::-webkit-scrollbar-thumb {
   background: var(--border-strong);
   border: 3px solid var(--bg);
-  border-radius: 999px;
+  border-radius: var(--eco-r-pill);
 }
 
 .output-text::-webkit-scrollbar-thumb { border-color: var(--surface-2); }
@@ -601,7 +599,12 @@ textarea#original-prompt:focus {
 }
 
 /* ── New look: states and pieces the old sheet did not have ── */
-.brand-name.eco-word { font-size: 17px; font-weight: 800; letter-spacing: -.04em; }
-.card--hero > svg { display: block; width: 190px; height: 14px; margin: 4px auto 0; overflow: visible; }
-.card--hero > svg path { fill: none; stroke: var(--eco-accent); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 1; animation: eco-scribble .5s .1s var(--eco-ease) both; }
+.brand-name.eco-word { font-size: 17px; font-weight: 800; letter-spacing: -.03em; }
+.card--hero .card-label { color: var(--eco-readout-2); }
+.card--hero .status-pill { background: color-mix(in srgb, var(--eco-readout-1) 14%, transparent); color: var(--eco-readout-1); }
+.card--hero .ai-chip { background: color-mix(in srgb, var(--eco-readout-1) 10%, transparent); }
+.card--hero .ai-model-label { color: var(--eco-readout-1); }
+.card--hero .ai-watts-label { color: var(--eco-readout-2); }
+.card--hero .ai-chip-ico { stroke: var(--eco-spark); }
+.card--hero .activity-dot { background: var(--eco-spark); }
 @media (max-width: 430px) { .brand-name.eco-word { display: none; } }

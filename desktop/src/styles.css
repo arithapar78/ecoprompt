@@ -1,69 +1,73 @@
 /* EcoPrompt Desktop UI. Same look as the Chrome extension (extension/lib/theme.css: change
    both). The OS decides light or dark via prefers-color-scheme. CSS custom properties only. */
 @font-face {
-  font-family: "Figtree"; font-weight: 300 900; font-style: normal; font-display: swap;
-  src: url("fonts/figtree.woff2") format("woff2");
+  font-family: "Recursive"; font-weight: 400 900; font-style: normal; font-display: swap;
+  src: url("fonts/recursive.woff2") format("woff2");
 }
-/* Light: "paper" */
+/* The same file with its monospace axis on: prompt text and labels. */
+@font-face {
+  font-family: "Recursive Mono"; font-weight: 400 900; font-style: normal; font-display: swap;
+  src: url("fonts/recursive.woff2") format("woff2"); font-variation-settings: "MONO" 1;
+}
+/* Light: "daylight" */
 :root {
-  --eco-font: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --eco-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --eco-font: "Recursive", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --eco-mono: "Recursive Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --eco-ease: cubic-bezier(.2, .8, .2, 1);
-  --eco-r-card: 16px; --eco-r-field: 12px; --eco-r-pill: 999px;
-  --eco-bg: #f1efe6; --eco-surface: #fbfaf5; --eco-surface-2: #e9e6da; --eco-border: #d8d4c5;
-  --eco-text-1: #22241f; --eco-text-2: #4d5148; --eco-text-3: #5f6358;
-  --eco-accent: #3d6b35; --eco-accent-strong: #2c5226; --eco-accent-ink: #ffffff;
-  --eco-accent-soft: #e2ead9; --eco-accent-ring: rgba(61, 107, 53, .45);
-  --eco-blue: #2f5d8c; --eco-warm: #8a5a0c; --eco-danger: #a83a30; --eco-rule: rgba(34, 36, 31, .07);
-  --eco-shadow: 0 8px 22px rgba(49, 41, 30, .09);
+  /* Leaf corners: the logo's outline. Round top-left and bottom-right, cut at the other two. */
+  --eco-r-card: 22px 4px 22px 4px; --eco-r-btn: 14px 3px 14px 3px; --eco-r-field: 6px; --eco-r-pill: 10px 3px 10px 3px;
+  --eco-bg: #e4ede4; --eco-surface: #f8fbf7; --eco-surface-2: #dce8dd; --eco-border: #bccfc0;
+  --eco-text-1: #10291f; --eco-text-2: #395146; --eco-text-3: #496155;
+  --eco-accent: #1f6a40; --eco-accent-strong: #154d2e; --eco-accent-ink: #ffffff;
+  --eco-accent-soft: #cde4d0; --eco-accent-ring: rgba(31, 106, 64, .45);
+  --eco-blue: #285f8a; --eco-warm: #855200; --eco-danger: #a5352b; --eco-rule: rgba(16, 41, 31, .09);
+  --eco-readout: #123a2b; --eco-readout-1: #f1f7ee; --eco-readout-2: #b2cdbb; --eco-spark: #ffc14d; --eco-cut: #b87608;
+  --eco-shadow: 0 1px 2px rgba(16, 41, 31, .08);
   --eco-accent-2: var(--eco-accent-strong); --eco-surface-solid: var(--eco-surface);
-  --eco-hot: #b4532f; --eco-slate: #7b8076;
-  --eco-bar-muted: rgba(61, 107, 53, .28); --eco-grid: var(--eco-border);
-  --eco-radius: 16px; --eco-radius-sm: 12px; --eco-fs-label: 11px; --eco-fs-body: 14px;
+  --eco-hot: #b4532f; --eco-slate: #6f8278;
+  --eco-bar-muted: rgba(31, 106, 64, .3); --eco-grid: var(--eco-border);
+  --eco-radius: var(--eco-r-card); --eco-radius-sm: var(--eco-r-field); --eco-fs-label: 11px; --eco-fs-body: 14px;
   --eco-gap: 18px; --eco-pad: 18px; --eco-bar: 56px;
 }
-/* Dark: "ink" */
+/* Dark: "forest at night" */
 @media (prefers-color-scheme: dark) {
   :root {
-    --eco-bg: #1a1c18; --eco-surface: #242721; --eco-surface-2: #2e322a; --eco-border: #3b4036;
-    --eco-text-1: #eeebe0; --eco-text-2: #c3c4b6; --eco-text-3: #a0a394;
-    --eco-accent: #93c47d; --eco-accent-strong: #a9d495; --eco-accent-ink: #12200c;
-    --eco-accent-soft: #2a3a23; --eco-accent-ring: rgba(147, 196, 125, .5);
-    --eco-blue: #86b0dc; --eco-warm: #e8b85a; --eco-danger: #ee8f82; --eco-rule: rgba(238, 235, 224, .06);
-    --eco-shadow: 0 8px 24px rgba(0, 0, 0, .22);
-    --eco-accent-2: var(--eco-accent-strong); --eco-surface-solid: var(--eco-surface);
-    --eco-hot: #e58a63; --eco-slate: #8b9084;
-    --eco-bar-muted: rgba(147, 196, 125, .28);
+  --eco-bg: #0d1f19; --eco-surface: #143027; --eco-surface-2: #1c3d32; --eco-border: #2f5546;
+  --eco-text-1: #eaf4ec; --eco-text-2: #b9d0c1; --eco-text-3: #97b3a4;
+  --eco-accent: #8fd68f; --eco-accent-strong: #ace5a8; --eco-accent-ink: #08210f;
+  --eco-accent-soft: #21503a; --eco-accent-ring: rgba(143, 214, 143, .5);
+  --eco-blue: #8dbbe6; --eco-warm: #f2bb52; --eco-danger: #f29a8d; --eco-rule: rgba(234, 244, 236, .08);
+  --eco-readout: #1f4f3b; --eco-readout-1: #f1f7ee; --eco-readout-2: #b9d3c2; --eco-spark: #ffc14d; --eco-cut: #f2bb52;
+  --eco-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+  --eco-hot: #ee9a75; --eco-slate: #86a194; --eco-bar-muted: rgba(143, 214, 143, .3);
   }
 }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
-/* page: warm paper with faint ruled lines */
-body {
-  font-family: var(--eco-font); color: var(--eco-text-1); background-color: var(--eco-bg);
-  background-image:
-    linear-gradient(var(--eco-rule) 1px, transparent 1px),
-    linear-gradient(90deg, var(--eco-rule) 1px, transparent 1px);
-  background-size: 100% 40px, 120px 100%;
-}
+body { font-family: var(--eco-font); color: var(--eco-text-1); background-color: var(--eco-bg); }
 button, input, textarea { font-family: inherit; }
+/* Prompts are set in the monospace cut, like text at a command line. */
+.eco-mono, textarea, .output, .eco-opt-output { font-family: var(--eco-mono); font-variation-settings: "MONO" 1; }
 
-/* wordmark */
-.eco-word { font-weight: 800; font-size: 18px; letter-spacing: -.04em; color: var(--eco-text-1); }
-.eco-word::after { content: "."; color: var(--eco-accent); }
+/* wordmark: "Eco" in the sans cut, "Prompt" in the monospace cut of the same font */
+.eco-word { font-weight: 800; font-size: 18px; letter-spacing: -.03em; color: var(--eco-text-1); }
+.eco-word b { font: inherit; font-family: var(--eco-mono); font-variation-settings: "MONO" 1; letter-spacing: -.06em; color: var(--eco-accent); }
 .eco-mark { width: 24px; height: 24px; color: var(--eco-accent); flex: none; }
 
-/* title with the hand-drawn underline */
-.eco-title { position: relative; display: inline-block; margin: 0; font-weight: 800; font-size: 34px; line-height: 1; letter-spacing: -.045em; }
-.eco-title::after { content: "."; color: var(--eco-accent); }
-.eco-title svg { position: absolute; left: -2%; bottom: -.32em; width: 104%; height: .26em; overflow: visible; pointer-events: none; }
-.eco-title path { fill: none; stroke: var(--eco-accent); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 1; animation: eco-scribble .5s .1s var(--eco-ease) both; }
+/* page title */
+.eco-title { margin: 0; font-weight: 800; font-size: 32px; line-height: 1.1; letter-spacing: -.03em; }
+
+/* Trim bar: how much of the prompt was kept (solid) and cut (hatched). Set --kept from JS. */
+.eco-trim { --kept: 100%; display: flex; gap: 3px; height: 10px; }
+.eco-trim::before { content: ""; width: var(--kept); background: var(--eco-accent); border-radius: 8px 0 0 2px; clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%); }
+.eco-trim::after {
+  content: ""; flex: 1; margin-left: -5px; border-radius: 0 2px 8px 0; clip-path: polygon(5px 0, 100% 0, 100% 100%, 0 100%);
+  background: repeating-linear-gradient(-63deg, var(--eco-cut) 0 2px, transparent 2px 6px);
+}
 :is(button, a, input, textarea, [tabindex]):focus-visible { outline: 2px solid var(--eco-accent); outline-offset: 2px; }
-@keyframes eco-scribble { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 body {
   margin: 0; color: var(--eco-text-1);
   font-size: var(--eco-fs-body); line-height: 1.5;
-  background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
   user-select: none; -webkit-user-select: none;
   cursor: default;
@@ -93,7 +97,7 @@ textarea, input[type="text"], input[type="number"], .output, pre { user-select: 
 html.mac .topbar { padding-left: 84px; }   /* room for the traffic lights */
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 650; letter-spacing: .01em; font-size: 20px; }
 
-.tabs { display: flex; gap: 4px; border-radius: 999px; background: var(--eco-surface-2); padding: 3px; }
+.tabs { display: flex; gap: 4px; border-radius: var(--eco-r-btn); background: var(--eco-surface-2); padding: 3px; }
 .tab {
   display: inline-flex;
   align-items: center;
@@ -101,7 +105,7 @@ html.mac .topbar { padding-left: 84px; }   /* room for the traffic lights */
   background: none;
   border: 0;
   padding: 6px 14px;
-  border-radius: 999px;
+  border-radius: var(--eco-r-btn);
   font: inherit;
   color: var(--eco-text-2);
   cursor: pointer;
@@ -119,7 +123,7 @@ html.mac .topbar { padding-left: 84px; }   /* room for the traffic lights */
   align-items: center;
   gap: 6px;
   padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: var(--eco-r-pill);
   border: 1px solid var(--eco-border);
   color: var(--eco-text-2);
   background: var(--eco-surface);
@@ -137,7 +141,7 @@ html.mac .topbar { padding-left: 84px; }   /* room for the traffic lights */
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 .page-head h1 { margin: 0; font-size: 24px; letter-spacing: -.01em; }
-.sub { margin: 2px 0 0; color: var(--eco-text-2); font-size: 15px; margin-top: 18px; }
+.sub { margin: 2px 0 0; color: var(--eco-text-2); font-size: 14px; margin-top: 6px; }
 .panes { display: grid; gap: var(--eco-gap); grid-template-columns: 1fr; align-items: start; }
 @media (min-width: 760px) { .panes { grid-template-columns: 1fr 1fr; } }
 .settings-grid { display: grid; gap: var(--eco-gap); grid-template-columns: 1fr; align-items: start; }
@@ -152,14 +156,14 @@ html.mac .topbar { padding-left: 84px; }   /* room for the traffic lights */
   -webkit-backdrop-filter: blur(14px);
   background: var(--eco-surface);
   border-color: var(--eco-border);
-  border-radius: 16px;
+  border-radius: var(--eco-r-card);
   box-shadow: var(--eco-shadow);
   backdrop-filter: none;
 }
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .card-title { margin: 0; display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 17px; letter-spacing: -.03em; }
-.tag { font-weight: 600; color: var(--eco-accent); background: var(--eco-accent-soft); padding: 2px 8px; border-radius: 999px; text-transform: none; font-size: 11px; letter-spacing: 0; }
-.label { font-size: var(--eco-fs-label); text-transform: uppercase; font-family: var(--eco-mono); letter-spacing: .08em; font-weight: 500; color: var(--eco-text-3); }
+.tag { font-weight: 600; color: var(--eco-accent); background: var(--eco-accent-soft); padding: 2px 8px; border-radius: var(--eco-r-pill); text-transform: none; font-size: 11px; letter-spacing: 0; }
+.label { font-size: var(--eco-fs-label); text-transform: uppercase; font-family: var(--eco-mono); font-variation-settings: "MONO" 1; letter-spacing: .08em; font-weight: 500; color: var(--eco-text-3); }
 .muted { color: var(--eco-text-2); font-size: 13px; }
 .muted b { color: var(--eco-text-1); font-variant-numeric: tabular-nums; }
 .note { margin: 0; text-align: center; color: var(--eco-text-3); }
@@ -169,7 +173,8 @@ html.mac .topbar { padding-left: 84px; }   /* room for the traffic lights */
   width: 100%; min-height: 220px; padding: 12px 14px; background: var(--eco-surface-2); color: inherit;
   border: 1px solid var(--eco-border); border-radius: var(--eco-radius-sm); font: inherit; resize: vertical; line-height: 1.55;
 }
-.output { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--eco-surface-2); font-size: 14px; border-radius: 12px; border-left: 3px solid var(--eco-accent); min-height: 110px; }
+.output, .textarea { font-family: var(--eco-mono); font-variation-settings: "MONO" 1; }
+.output { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--eco-surface-2); font-size: 14px; border-radius: var(--eco-r-field); min-height: 110px; }
 .btn {
   color: var(--eco-accent-ink);
   border: 0;
@@ -177,7 +182,7 @@ html.mac .topbar { padding-left: 84px; }   /* room for the traffic lights */
   font: inherit;
   cursor: pointer;
   background: var(--eco-accent);
-  border-radius: 999px;
+  border-radius: var(--eco-r-btn);
   font-weight: 700;
   font-size: 14px;
   box-shadow: none;
@@ -190,7 +195,7 @@ html.mac .topbar { padding-left: 84px; }   /* room for the traffic lights */
 kbd { font: inherit; font-weight: 500; opacity: .7; margin-left: 6px; }
 .ghost {
   border: 1px solid var(--eco-border);
-  border-radius: 999px;
+  border-radius: var(--eco-r-btn);
   padding: 6px 14px;
   font: inherit;
   cursor: pointer;
@@ -266,12 +271,15 @@ kbd { font: inherit; font-weight: 500; opacity: .7; margin-left: 6px; }
   -webkit-backdrop-filter: blur(14px);
   background: var(--eco-surface);
   border-color: var(--eco-border);
-  border-radius: 16px;
+  border-radius: var(--eco-r-card);
   box-shadow: var(--eco-shadow);
   backdrop-filter: none;
 }
-.tile.hero { background: var(--eco-accent-soft); border-color: transparent; }
-.big { line-height: 1.05; font-variant-numeric: tabular-nums; font-size: 54px; font-weight: 800; letter-spacing: -.055em; }
+/* the readout: the one dark panel, for the live power figure */
+.tile.hero { background: var(--eco-readout); border-color: transparent; color: var(--eco-readout-1); }
+.tile.hero :is(.label, .muted) { color: var(--eco-readout-2); }
+.tile.hero .unit { color: var(--eco-spark); font-weight: 800; }
+.big { line-height: 1.05; font-variant-numeric: tabular-nums; font-size: 50px; font-weight: 800; letter-spacing: -.04em; }
 .mid { line-height: 1.2; font-variant-numeric: tabular-nums; font-size: 30px; font-weight: 800; letter-spacing: -.04em; }
 .mid.ai { color: var(--eco-accent); }
 .big .unit, .mid .unit { font-size: .45em; }
@@ -294,6 +302,7 @@ kbd { font: inherit; font-weight: 500; opacity: .7; margin-left: 6px; }
   .brand-name, .chip { display: none; }
   .content { padding: 16px; }
 }
+.btn, .ghost { white-space: nowrap; }
 .r-actions { display: flex; gap: 8px; align-items: center; }
 
 /* ── Compact mode (small always-on-top window) ───────────────── */
@@ -312,9 +321,9 @@ html.compact #view-energy, html.compact #view-settings { display: none; }
 .icon-tab:hover { border-color: var(--eco-text-1); transform: translateY(-1px); }
 .icon-tab:active { transform: scale(.94); }
 .page-head { margin-bottom: 8px; }
-.page-head h1.eco-title { font-size: 38px; letter-spacing: -.045em; }
-.textarea { background: var(--eco-surface-2); font-size: 14px; border-radius: 12px; }
-.btn:hover:not(:disabled) { filter: none; background: var(--eco-accent-strong); transform: translateY(-1px); box-shadow: 0 6px 16px color-mix(in srgb, var(--eco-accent) 28%, transparent); }
+.page-head h1.eco-title { font-size: 34px; }
+.textarea { background: var(--eco-surface-2); font-size: 14px; border-radius: var(--eco-r-field); }
+.btn:hover:not(:disabled) { filter: none; background: var(--eco-accent-strong); transform: translateY(-1px); }
 .btn:active:not(:disabled) { transform: scale(.97); box-shadow: none; }
 .stat.accent { background: var(--eco-accent-soft); }
 .ghost:active:not(:disabled) { transform: scale(.97); }

@@ -44,6 +44,7 @@ async function onOptimize() {
     $('tok-after').textContent = s.optimizedTokens;
     $('tok-saved').textContent = s.tokensSaved;
     $('reduction').textContent = `${s.percentReduction}%`;
+    $('trim').style.setProperty('--kept', `${100 - s.percentReduction}%`);
     $('words-removed').textContent = `${s.wordsRemoved} words`;
     const f = formatSavings(s);
     $('energy').textContent = f.energy;

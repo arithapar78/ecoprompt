@@ -74,6 +74,7 @@ async function onOptimize() {
     $('w-stat').textContent = s.tokensSaved > 0
       ? `−${s.tokensSaved} tokens · ${s.percentReduction}% shorter`
       : 'Already lean';
+    $('w-trim').style.setProperty('--kept', `${100 - s.percentReduction}%`);
     $('w-result').hidden = false;
     say('');
     $('w-insert').focus();
