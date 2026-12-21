@@ -630,6 +630,18 @@ pub struct Status {
     supported: bool,
     last_seen: String,
     revoked: bool,
+    /// Running as an installed app. False under `tauri dev`, where macOS gives the
+    /// permission to the app that started us (Terminal, VS Code), not to EcoPrompt.
+    bundled: bool,
+}
+
+/// Is this program inside a Mac .app bundle?
+pub(crate) fn in_app_bundle(exe: &std::path::Path) -> bool {
+    exe.to_string_lossy().contains(".app/Contents/MacOS/")
+}
+
+fn bundled() -> bool {
+    !cfg!(target_os = "macos") || std::env::current_exe().map(|p| in_app_bundle(&p)).unwrap_or(true)
 }
 
 #[tauri::command]
@@ -640,6 +652,7 @@ pub fn widget_status(app: AppHandle) -> Status {
         supported: cfg!(any(target_os = "macos", target_os = "windows")),
         last_seen: state(&app).last_seen.lock().unwrap().clone(),
         revoked: state(&app).revoked.load(Ordering::Relaxed),
+        bundled: bundled(),
     }
 }
 
@@ -661,7 +674,14 @@ pub fn set_widget_enabled(app: AppHandle, enabled: bool) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn request_accessibility() {
+pub fn request_accessibility(app: AppHandle) {
+    // An unsigned app gets a new identity with every update, and macOS keeps the old
+    // entry: its switch looks on but no longer counts. Not trusted means any entry we have
+    // is off or outdated, so clear it and let macOS add a fresh one. Not under `tauri dev`:
+    // that would clear the installed app's entry instead.
+    if bundled() && !os::trusted() {
+        os::clear_stale_permission(&app.config().identifier);
+    }
     os::request_permission();
 }
 
@@ -673,6 +693,13 @@ pub fn open_accessibility_settings() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_an_app_bundle_counts_as_installed() {
+        let is = |p: &str| in_app_bundle(std::path::Path::new(p));
+        assert!(is("/Applications/EcoPrompt.app/Contents/MacOS/EcoPrompt"));
+        assert!(!is("/Users/me/ecoprompt/desktop/src-tauri/target/debug/EcoPrompt"));
+    }
 
     const SCREEN: Rect = Rect { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
 

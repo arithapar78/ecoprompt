@@ -115,7 +115,7 @@ if (tauri) {
   const wRecheck = $('widget-recheck'), wHint = $('widget-hint'), wBanner = $('widget-banner');
   async function refreshWidget() {
     let st;
-    try { st = await invoke('widget_status'); } catch (_) { return; }
+    try { st = await invoke('widget_status'); } catch (_) { return null; }
     wToggle.checked = st.enabled;
     $('widget-seen').textContent = st.last_seen ? `Last seen in another app: ${st.last_seen}` : '';
     wToggle.disabled = !st.supported;
@@ -137,6 +137,7 @@ if (tauri) {
     }
     const dismissed = localStorage.getItem('widget-banner-dismissed') === '1';
     wBanner.hidden = !(st.supported && st.enabled && !st.trusted && !dismissed);
+    return st;
   }
   wToggle.addEventListener('change', async () => {
     try { await invoke('set_widget_enabled', { enabled: wToggle.checked }); } catch (_) { wToggle.checked = !wToggle.checked; }
@@ -150,13 +151,36 @@ if (tauri) {
     if (asked) await invoke('open_accessibility_settings');
     else await invoke('request_accessibility');
     asked = true;
+    const st = await refreshWidget();
+    if (!IS_MAC || !st || st.trusted) return;
     wHint.hidden = false;
-    wHint.textContent = IS_MAC
+    wHint.textContent = st.bundled
       ? 'Click “Open System Settings” in the box macOS just showed, then switch EcoPrompt on. No box, or no EcoPrompt in the list? Click the button again to open the list yourself.'
-      : '';
+      : DEV_HINT;
+    watchForGrant();
+  }
+  const DEV_HINT = 'This is a test version started from another app, so switch on that app (Terminal or VS Code) in the list, not EcoPrompt. Then quit both and start again.';
+  // The user is in System Settings now, so our window gets no focus event: look every
+  // 1.5 s for up to 3 minutes, and stop as soon as access is there.
+  let watch = null;
+  function watchForGrant() {
+    clearInterval(watch);
+    const until = Date.now() + 180000;
+    watch = setInterval(async () => {
+      const st = await refreshWidget();
+      if (st?.trusted || Date.now() > until) clearInterval(watch);
+    }, 1500);
+  }
+  async function recheck() {
+    const st = await refreshWidget();
+    if (!IS_MAC || !st || st.trusted) return;
+    wHint.hidden = false;
+    wHint.textContent = st.bundled
+      ? 'macOS still says no. If EcoPrompt is already switched on, that entry is from an older version: select it, click − to remove it, then click Grant again. Still stuck? Quit EcoPrompt and reopen it.'
+      : 'macOS still says no. ' + DEV_HINT;
   }
   wGrant.addEventListener('click', grant);
-  wRecheck.addEventListener('click', refreshWidget);
+  wRecheck.addEventListener('click', recheck);
   $('widget-banner-grant').addEventListener('click', () => {
     localStorage.setItem('widget-banner-dismissed', '1');
     wBanner.hidden = true;
