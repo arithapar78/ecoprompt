@@ -109,6 +109,9 @@ pub struct WidgetState {
     last_seen: Mutex<String>,
     /// Accessibility was granted earlier in this run and has since been removed.
     revoked: AtomicBool,
+    /// What the text box held when the widget was opened. In memory only, never logged
+    /// (lengths only); cleared when the widget closes.
+    snapshot: Mutex<String>,
 }
 
 impl WidgetState {
@@ -124,6 +127,7 @@ impl WidgetState {
             last_open: Mutex::new(Instant::now() - Duration::from_secs(60)),
             last_seen: Mutex::new(String::new()),
             revoked: AtomicBool::new(false),
+            snapshot: Mutex::new(String::new()),
         }
     }
 }
@@ -422,6 +426,7 @@ pub fn on_blur(app: &AppHandle) {
 fn collapse(app: &AppHandle) {
     let st = state(app);
     st.expanded.store(false, Ordering::SeqCst);
+    st.snapshot.lock().unwrap().clear();
     let Some(w) = app.get_webview_window("widget") else { return };
     on_main(&w, |w| os::release_focus(w));
     let _ = app.emit_to("widget", "widget-close", ());
@@ -451,6 +456,7 @@ pub fn widget_expand(app: AppHandle) {
     // Read the field's text now, before our own window takes focus.
     let text = (f.pid != 0).then(|| os::field_text(f.pid as i32)).flatten().unwrap_or_default();
     let text: String = text.chars().take(MAX_PREFILL_CHARS).collect();
+    *st.snapshot.lock().unwrap() = text.clone();
     log::info!("widget opened (prefill {} chars)", text.chars().count());
     crate::matrix::event("open", json!({ "prefill_chars": text.chars().count() }));
 
@@ -468,6 +474,15 @@ pub fn widget_expand(app: AppHandle) {
         os::focus_for_input(w);
     });
     let _ = app.emit_to("widget", "widget-open", json!({ "text": text }));
+}
+
+/// The text the box held when the widget opened, for the "add text from my text box and
+/// optimize" button. Empty when the app does not let us read its text box.
+#[tauri::command]
+pub fn widget_field_text(app: AppHandle) -> String {
+    let text = state(&app).snapshot.lock().unwrap().clone();
+    log::info!("widget: text box text requested ({} chars)", text.chars().count());
+    text
 }
 
 #[tauri::command]

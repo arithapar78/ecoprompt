@@ -737,6 +737,7 @@ pub fn run() {
             widget::open_accessibility_settings,
             widget::widget_expand,
             widget::widget_collapse,
+            widget::widget_field_text,
             widget::widget_insert,
             check_update,
             install_update,

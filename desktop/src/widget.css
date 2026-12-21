@@ -37,3 +37,6 @@ body.collapsed .panel { display: none; }
 /* Menu bar / tray panel: always open, no orb. */
 body.tray .orb { display: none; }
 body.tray .panel { display: flex; }
+
+.ghost-btn { background: var(--eco-accent-soft); color: var(--eco-accent); box-shadow: none; }
+body.tray #w-grab { display: none; }

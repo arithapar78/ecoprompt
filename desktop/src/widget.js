@@ -95,6 +95,21 @@ async function onInsert() {
   $('w-insert').disabled = false;
 }
 
+// Pull in what was in the text box when the widget opened, then optimize it in one step.
+$('w-grab').addEventListener('click', async () => {
+  let text = '';
+  try { text = await invoke('widget_field_text'); } catch (_) { /* handled below */ }
+  if (!text.trim()) {
+    say('Couldn’t read this app’s text box. Paste your prompt above and click Optimize.', true);
+    $('w-input').focus();
+    return;
+  }
+  replaceMode = true;
+  $('w-input').value = text;
+  $('w-tok').textContent = countTokens(text);
+  resetResult();
+  await onOptimize();
+});
 $('w-opt').addEventListener('click', onOptimize);
 $('w-insert').addEventListener('click', onInsert);
 $('w-copy').addEventListener('click', async () => {
