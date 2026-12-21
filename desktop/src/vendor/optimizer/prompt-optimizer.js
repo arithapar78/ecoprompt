@@ -34,6 +34,8 @@ const PH_RE    = /§P(\d+)§/g;
 
 // ── Protection patterns ────────────────────────────────────────────────────────
 // Each is a factory () => RegExp — fresh instance every call, no stale lastIndex.
+const BRACKETS = () => /\{[^{}]*\}|\[[^\[\]]*\]/g;
+const TABLES   = () => /(?:^\|.+\|[ \t]*$\n?)+/gm;
 const PROTECTION_PATTERNS = [
   () => /```[\s\S]*?```|~~~[\s\S]*?~~~/g,                                          // fenced code
   () => /`[^`\n]+`/g,                                                               // inline code
@@ -49,12 +51,24 @@ const PROTECTION_PATTERNS = [
   // when both delimiters sit on non-letter boundaries.
   () => /"[^"\n]*"/g,                                                              // double-quoted strings
   () => /(^|[\s(])'[^'\n]*'(?=[\s).,!?;:]|$)/g,                                   // single-quoted strings
-  () => /\{[^{}]*\}|\[[^\[\]]*\]/g,                                                // JSON
+  BRACKETS,                                                                        // JSON
   () => /(?:^|\s)(\/[\w.\-]+(?:\/[\w.\-]+)+)/g,                                   // unix paths
   () => /[A-Za-z]:\\(?:[\w.\- ]+\\)*[\w.\- ]+/g,                                  // windows paths
-  () => /(?:^\|.+\|[ \t]*$\n?)+/gm,                                               // markdown tables
+  TABLES,                                                                          // markdown tables
   () => /\b\d{1,4}[\/\-]\d{1,2}[\/\-]\d{1,4}\b/g,                               // dates
 ];
+
+// Brackets and tables keep their structure, but often hold plain sentences, and "the" is
+// always removed. Code, URLs and quoted text inside them are already placeholders here, so
+// only prose is touched. Needs a following word, so a cell holding just "the" is left alone.
+const KEEPS_PROSE = new Set([BRACKETS, TABLES]);
+
+function dropThe(segment) {
+  return segment.replace(/(^|[\s|[{(])((?:the[ \t]+)+)(?=([\w§]))/gi, (m, lead, the, next) => {
+    // "| The box" → "| Box": hand a leading capital on to the next word.
+    return lead + (/^T/.test(the) && /[a-z]/.test(next) ? '\u0000' : '');
+  }).replace(/\u0000([a-z])/g, (_, ch) => ch.toUpperCase());
+}
 
 function protect(text) {
   const segs = [];
@@ -63,7 +77,7 @@ function protect(text) {
       const hasGroup = args.length > 1 && typeof args[0] === 'string' && args[0].trim() === '';
       const lead  = hasGroup ? args[0] : '';
       const match = hasGroup ? m.slice(lead.length) : m;
-      segs.push(match);
+      segs.push(KEEPS_PROSE.has(factory) ? dropThe(match) : match);
       return lead + PH_OPEN + (segs.length - 1) + PH_CLOSE;
     });
   }
@@ -71,7 +85,10 @@ function protect(text) {
 }
 
 function restore(text, segs) {
-  return text.replace(PH_RE, (_, i) => segs[+i] ?? '');
+  // A protected segment can hold earlier ones (a number inside a quote inside JSON), so
+  // keep going until each is unwrapped. A segment only ever holds lower-numbered ones.
+  const put = (t, below) => t.replace(PH_RE, (_, i) => (+i < below ? put(segs[+i], +i) : ''));
+  return put(text, segs.length);
 }
 
 function protectSensitiveSegments(text) {
