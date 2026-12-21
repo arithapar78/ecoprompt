@@ -469,15 +469,17 @@
     };
   }
 
-  /** Theme-dependent chrome colors. */
-  function chartTheme(isDark) {
+  /** Theme-dependent chrome colors, read from lib/theme.css. */
+  function chartTheme() {
+    const css = getComputedStyle(document.body);
+    const v = (name) => css.getPropertyValue(name).trim();
     return {
-      grid:      isDark ? 'rgba(255,255,255,0.06)' : 'rgba(0,0,0,0.07)',
-      axis:      isDark ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.16)',
-      label:     isDark ? '#8b93a7' : '#6b7280',
-      faint:     isDark ? '#555f72' : '#9ca3af',
-      dotStroke: isDark ? '#181c27' : '#ffffff',
-      total:     isDark ? '#f0f2f7' : '#111827',
+      grid:      v('--eco-rule'),
+      axis:      v('--eco-border'),
+      label:     v('--eco-text-2'),
+      faint:     v('--eco-text-3'),
+      dotStroke: v('--eco-surface'),
+      total:     v('--eco-text-1'),
     };
   }
 
@@ -485,7 +487,7 @@
   function drawGrid(g, theme, ticks, labels) {
     const { ctx, left, top, width, height } = g;
     ctx.save();
-    ctx.font = '10px -apple-system, system-ui, sans-serif';
+    ctx.font = '11px Figtree, -apple-system, system-ui, sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
 
@@ -520,7 +522,7 @@
     if (stamps.length === 0) return;
     const { ctx, H, left, width } = g;
     ctx.save();
-    ctx.font = '10px -apple-system, system-ui, sans-serif';
+    ctx.font = '11px Figtree, -apple-system, system-ui, sans-serif';
     ctx.fillStyle = theme.faint;
     ctx.textBaseline = 'alphabetic';
 
@@ -530,8 +532,9 @@
 
     for (let i = 0; i < stamps.length; i += step) {
       const x = xFor(stamps[i]);
-      ctx.textAlign = i === 0 ? 'left' : 'center';
       const clamped = Math.min(Math.max(x, left), left + width);
+      // Near an edge, align inward so the label is not cut off.
+      ctx.textAlign = i === 0 ? 'left' : clamped > left + width - 26 ? 'right' : 'center';
       ctx.fillText(fmt(stamps[i]), clamped, H - 10);
     }
     ctx.restore();
@@ -548,7 +551,7 @@
   function drawLine(canvas, model, opts) {
     const { isDark, log } = opts;
     const g = prepareCanvas(canvas);
-    const theme = chartTheme(isDark);
+    const theme = chartTheme();
     const { ctx, left, top, width, height } = g;
     const hits = [];
 
@@ -658,7 +661,7 @@
   function drawBars(canvas, model, opts) {
     const { isDark, log } = opts;
     const g = prepareCanvas(canvas);
-    const theme = chartTheme(isDark);
+    const theme = chartTheme();
     const { ctx, left, top, width, height } = g;
     const hits = [];
 
@@ -715,7 +718,7 @@
   function drawPie(canvas, model, opts) {
     const { isDark } = opts;
     const g = prepareCanvas(canvas);
-    const theme = chartTheme(isDark);
+    const theme = chartTheme();
     const { ctx, W, H } = g;
     const hits = [];
 
@@ -776,7 +779,7 @@
       ctx.globalCompositeOperation = 'source-over';
 
       // Labels: inline for fat slices, leader lines for thin ones.
-      ctx.font = '10px -apple-system, system-ui, sans-serif';
+      ctx.font = '11px Figtree, -apple-system, system-ui, sans-serif';
       ctx.textBaseline = 'middle';
       let b0 = -Math.PI / 2;
       for (const s of slices) {
@@ -813,9 +816,9 @@
     // Centre total.
     ctx.textAlign = 'center';
     ctx.fillStyle = theme.total;
-    ctx.font = '600 17px -apple-system, system-ui, sans-serif';
+    ctx.font = '600 17px Figtree, -apple-system, system-ui, sans-serif';
     ctx.fillText(formatValue(total, total), cx, cy - 5);
-    ctx.font = '10px -apple-system, system-ui, sans-serif';
+    ctx.font = '11px Figtree, -apple-system, system-ui, sans-serif';
     ctx.fillStyle = theme.faint;
     ctx.fillText('Wh total', cx, cy + 12);
 
@@ -824,13 +827,13 @@
   }
 
   function pieLabelInk(isDark) {
-    return isDark ? 'rgba(15,17,23,0.88)' : 'rgba(255,255,255,0.95)';
+    return isDark ? 'rgba(26,28,24,0.9)' : 'rgba(255,255,255,0.95)';
   }
 
   /** Empty state: axis baseline at zero, no fabricated ceiling. */
   function drawEmptyGrid(canvas, isDark) {
     const g = prepareCanvas(canvas);
-    const theme = chartTheme(isDark);
+    const theme = chartTheme();
     const { ctx, left, top, width, height } = g;
     ctx.save();
     ctx.strokeStyle = theme.axis;
@@ -839,7 +842,7 @@
     ctx.moveTo(left, Math.round(top + height) + 0.5);
     ctx.lineTo(left + width, Math.round(top + height) + 0.5);
     ctx.stroke();
-    ctx.font = '10px -apple-system, system-ui, sans-serif';
+    ctx.font = '11px Figtree, -apple-system, system-ui, sans-serif';
     ctx.fillStyle = theme.label;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';

@@ -1,80 +1,75 @@
 /* options/options.css */
 
-/* ── Design tokens ────────────────────────────────────────────────────────── */
-:root {
-  --bg:          #0f1117;
-  --surface:     #181c27;
-  --surface-2:   #1e2333;
-  --border:      rgba(255,255,255,0.07);
-  --border-hover:rgba(255,255,255,0.14);
-  --accent:      #3ecf8e;
-  --accent-dim:  rgba(62,207,142,0.10);
-  --accent-glow: rgba(62,207,142,0.28);
-  --red:         #f25757;
-  --red-dim:     rgba(242,87,87,0.10);
-  --text-1:      #f0f2f7;
-  --text-2:      #8b93a7;
-  --text-3:      #555f72;
-  --radius:      12px;
-  --radius-sm:   7px;
-  --shadow:      0 2px 16px rgba(0,0,0,0.5);
-  --transition:  0.18s cubic-bezier(0.4,0,0.2,1);
-}
+/* ── Tokens ───────────────────────────────────────────────────────────────── */
+/* Colours live in lib/theme.css. These are this sheet's own names for them, declared on
+   `body` so they follow body.light. Never put a colour here. */
+body {
+  --bg: var(--eco-bg);
+  --surface: var(--eco-surface);
+  --surface-2: var(--eco-surface-2);
+  --border: var(--eco-border);
+  --accent: var(--eco-accent);
+  --border-hover: var(--eco-text-3);
+  --accent-dim: var(--eco-accent-soft);
+  --red: var(--eco-danger);
+  --red-dim: color-mix(in srgb, var(--eco-danger) 12%, transparent);
+  --text-1: var(--eco-text-1);
+  --text-2: var(--eco-text-2);
+  --text-3: var(--eco-text-3);
+  --radius: 16px;
+  --radius-sm: 12px;
+  --shadow: var(--eco-shadow);
+  --transition: 0.18s cubic-bezier(.2, .8, .2, 1);
 
-/* ── Light mode overrides ─────────────────────────────────────────────────── */
-body.light {
-  --bg:          #f4f6fa;
-  --surface:     #ffffff;
-  --surface-2:   #eef0f6;
-  --border:      rgba(0,0,0,0.09);
-  --border-hover:rgba(0,0,0,0.18);
-  --accent:      #27a96c;
-  --accent-dim:  rgba(39,169,108,0.12);
-  --accent-glow: rgba(39,169,108,0.28);
-  --red:         #d93636;
-  --red-dim:     rgba(217,54,54,0.10);
-  --text-1:      #111827;
-  --text-2:      #4b5563;
-  --text-3:      #9ca3af;
-  --shadow:      0 2px 16px rgba(0,0,0,0.10);
+  /* sizes used by lib/optimizer-ui.css */
+  --eco-radius: 16px;
+  --eco-radius-sm: 12px;
+  --eco-fs-label: 11px;
+  --eco-fs-body: 14px;
+  --eco-gap: 14px;
+  --eco-pad: 16px;
 }
 
 /* ── Theme toggle ─────────────────────────────────────────────────────────── */
 .theme-toggle {
-  background: transparent;
   border: 1px solid var(--border);
   cursor: pointer;
   font-size: 14px;
-  padding: 6px 12px;
   line-height: 1;
-  border-radius: var(--radius-sm);
-  color: var(--text-2);
-  transition: background var(--transition), border-color var(--transition),
-              color var(--transition);
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  background: var(--surface);
+  color: var(--text-1);
+  border-radius: 999px;
+  transition: background-color .18s, border-color .18s, transform .18s;
 }
 
 .theme-toggle:hover {
-  background: var(--surface-2);
-  border-color: var(--border-hover);
   color: var(--text-1);
+  background: var(--surface);
+  border-color: var(--text-1);
+  transform: translateY(-1px);
 }
 
 /* ── Reset / Base ─────────────────────────────────────────────────────────── */
 *, *::before, *::after { box-sizing: border-box; }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif;
-  background: var(--bg);
   color: var(--text-1);
   margin: 0;
-  padding: 32px 24px;
   -webkit-font-smoothing: antialiased;
   min-height: 100vh;
+  font-family: var(--eco-font);
+  background-color: var(--bg);
+  padding: 28px 24px;
 }
 
 .page {
-  max-width: 760px;
   margin: 0 auto;
+  max-width: 860px;
 }
 
 /* ── Header ───────────────────────────────────────────────────────────────── */
@@ -82,67 +77,64 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 24px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid var(--border);
+  margin-bottom: 18px;
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .page-branding {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
-.page-logo {
-  width: 36px;
-  height: 36px;
-  border-radius: 8px;
-  flex-shrink: 0;
-  box-shadow: 0 0 0 1px var(--border), 0 4px 12px rgba(0,0,0,0.4);
-}
+
 
 h1 {
-  font-size: 20px;
   font-weight: 800;
   margin: 0;
-  letter-spacing: -0.02em;
   color: var(--text-1);
+  font-size: 24px;
+  letter-spacing: -.04em;
 }
 
 /* ── Tab navigation ───────────────────────────────────────────────────────── */
 .tab-nav {
-  display: flex;
-  gap: 4px;
-  margin-bottom: 24px;
-  border-bottom: 1px solid var(--border);
   padding-bottom: 0;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px;
+  margin-bottom: 28px;
+  background: var(--surface-2);
+  border-bottom: 0;
+  border-radius: 999px;
 }
 
 .tab-btn {
-  font-size: 13px;
-  font-weight: 600;
-  padding: 8px 16px;
   cursor: pointer;
   border: none;
-  border-bottom: 2px solid transparent;
   background: transparent;
-  color: var(--text-3);
-  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
-  transition: color var(--transition), border-color var(--transition),
-              background var(--transition);
-  letter-spacing: 0.01em;
-  margin-bottom: -1px;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 8px 16px;
+  border-bottom: 0;
+  color: var(--text-2);
+  border-radius: 999px;
+  letter-spacing: 0;
+  margin-bottom: 0;
+  transition: background-color .18s, color .18s;
 }
 
 .tab-btn:hover {
-  color: var(--text-2);
-  background: var(--surface-2);
+  color: var(--text-1);
+  background: transparent;
 }
 
 .tab-btn.active {
-  color: var(--accent);
   border-bottom-color: var(--accent);
-  background: var(--accent-dim);
+  color: var(--eco-accent-ink);
+  background: var(--accent);
 }
 
 /* ── Tab panels ───────────────────────────────────────────────────────────── */
@@ -154,8 +146,8 @@ h1 {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
   margin-bottom: 16px;
+  gap: 10px;
 }
 
 .panel-actions .spacer { flex: 1; }
@@ -163,37 +155,35 @@ h1 {
 /* ── Segmented toggles (chart type / range) ───────────────────────────────── */
 .seg-group {
   display: inline-flex;
-  padding: 2px;
   gap: 2px;
   background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
 }
 
 .seg-btn {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 5px 13px;
   cursor: pointer;
   border: none;
   background: transparent;
   color: var(--text-2);
-  border-radius: 5px;
-  letter-spacing: 0.01em;
   transition: background var(--transition), color var(--transition);
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 999px;
+  letter-spacing: 0;
 }
 
 .seg-btn:hover { color: var(--text-1); }
 
 .seg-btn.active {
-  background: var(--accent-dim);
-  color: var(--accent);
-  box-shadow: inset 0 0 0 1px rgba(62,207,142,0.28);
+  background: var(--accent);
+  color: var(--eco-accent-ink);
+  box-shadow: none;
 }
 
-body.light .seg-btn.active {
-  box-shadow: inset 0 0 0 1px rgba(39,169,108,0.32);
-}
+
 
 .seg-btn:focus-visible {
   outline: 2px solid var(--accent);
@@ -205,12 +195,12 @@ body.light .seg-btn.active {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
   font-weight: 600;
   color: var(--text-2);
   cursor: pointer;
   user-select: none;
   padding: 0 2px;
+  font-size: 13px;
 }
 
 .log-toggle input { cursor: pointer; accent-color: var(--accent); margin: 0; }
@@ -218,29 +208,28 @@ body.light .seg-btn.active {
 
 /* ── Danger button ────────────────────────────────────────────────────────── */
 .danger-btn {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 7px 14px;
   cursor: pointer;
-  border: 1px solid rgba(242,87,87,0.3);
-  border-radius: var(--radius-sm);
-  background: var(--red-dim);
   color: var(--red);
-  transition: background var(--transition), border-color var(--transition),
-              transform var(--transition), box-shadow var(--transition);
-  letter-spacing: 0.01em;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 6px 14px;
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  letter-spacing: 0;
+  transition: background-color .18s, transform .18s;
 }
 
 .danger-btn:hover {
-  background: rgba(242,87,87,0.18);
-  border-color: rgba(242,87,87,0.55);
+  background: var(--red-dim);
+  border-color: var(--red);
   transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(242,87,87,0.2);
+  box-shadow: none;
 }
 
 .danger-btn:active {
-  transform: translateY(0);
   box-shadow: none;
+  transform: scale(.97);
 }
 
 /* ── Stats row ────────────────────────────────────────────────────────────── */
@@ -256,55 +245,43 @@ body.light .seg-btn.active {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 18px 16px;
-  text-align: center;
-  transition: border-color var(--transition), transform var(--transition),
-              box-shadow var(--transition);
   position: relative;
   overflow: hidden;
+  box-shadow: var(--shadow);
+  text-align: left;
+  transition: none;
 }
 
-.stat-card::before {
-  content: '';
-  position: absolute;
-  top: 0; left: 0; right: 0;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, var(--accent), transparent);
-  opacity: 0;
-  transition: opacity var(--transition);
-}
 
-.stat-card:hover {
-  border-color: var(--border-hover);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
-}
 
-.stat-card:hover::before {
-  opacity: 1;
-}
+
+
+
 
 .stat-label {
-  font-size: 9px;
-  font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
   color: var(--text-3);
   margin-bottom: 8px;
+  font-family: var(--eco-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .08em;
 }
 
 .stat-value {
-  font-size: 30px;
   font-weight: 800;
   line-height: 1;
-  letter-spacing: -0.02em;
   color: var(--text-1);
+  font-size: 38px;
+  letter-spacing: -.045em;
+  font-variant-numeric: tabular-nums;
 }
 
 .stat-unit {
-  font-size: 12px;
   color: var(--text-3);
   margin-top: 5px;
   font-weight: 500;
+  font-size: 13px;
 }
 
 /* ── Chart section ────────────────────────────────────────────────────────── */
@@ -313,12 +290,11 @@ body.light .seg-btn.active {
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 20px;
-  transition: border-color var(--transition);
+  box-shadow: var(--shadow);
+  transition: none;
 }
 
-.chart-section:hover {
-  border-color: var(--border-hover);
-}
+
 
 .chart-header {
   display: flex;
@@ -328,39 +304,39 @@ body.light .seg-btn.active {
 }
 
 .chart-range {
-  font-size: 12px;
   color: var(--text-3);
-  font-weight: 600;
-  letter-spacing: 0.03em;
+  font-family: var(--eco-mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .08em;
+  text-transform: uppercase;
 }
 
 /* ── Refresh button ───────────────────────────────────────────────────────── */
 .refresh-btn {
-  font-size: 12px;
-  font-weight: 600;
   padding: 6px 14px;
   cursor: pointer;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text-2);
-  transition: background var(--transition), border-color var(--transition),
-              color var(--transition), transform var(--transition),
-              box-shadow var(--transition);
-  letter-spacing: 0.01em;
+  font-size: 13px;
+  font-weight: 700;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--accent);
+  letter-spacing: 0;
+  transition: background-color .18s, transform .18s;
 }
 
 .refresh-btn:hover {
-  background: var(--accent-dim);
-  border-color: rgba(62,207,142,0.35);
   color: var(--accent);
+  background: var(--accent-dim);
+  border-color: var(--accent);
   transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(62,207,142,0.15);
+  box-shadow: none;
 }
 
 .refresh-btn:active {
-  transform: translateY(0);
   box-shadow: none;
+  transform: scale(.97);
 }
 
 /* ── Canvas ───────────────────────────────────────────────────────────────── */
@@ -381,18 +357,18 @@ canvas {
 
 /* ── Scale badge ──────────────────────────────────────────────────────────── */
 .scale-badge {
-  font-size: 9px;
   font-weight: 700;
   text-transform: uppercase;
-  letter-spacing: 0.09em;
   padding: 3px 8px;
   border-radius: 20px;
   color: var(--accent);
   background: var(--accent-dim);
-  border: 1px solid rgba(62,207,142,0.3);
+  font-size: 11px;
+  letter-spacing: .04em;
+  border: 0;
 }
 
-body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
+
 
 /* ── Tooltip ──────────────────────────────────────────────────────────────── */
 .chart-tooltip {
@@ -404,12 +380,12 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
   gap: 2px;
   padding: 7px 10px;
   border-radius: var(--radius-sm);
-  background: var(--surface-2);
   border: 1px solid var(--border-hover);
   box-shadow: var(--shadow);
-  font-size: 11px;
   line-height: 1.45;
   white-space: nowrap;
+  background: var(--surface);
+  font-size: 12px;
 }
 
 .chart-tooltip .tt-site {
@@ -453,7 +429,6 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
   align-items: center;
   gap: 6px;
   padding: 3px 7px;
-  font-size: 11px;
   font-weight: 600;
   color: var(--text-2);
   background: transparent;
@@ -462,6 +437,7 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
   cursor: pointer;
   transition: background var(--transition), color var(--transition),
               border-color var(--transition), opacity var(--transition);
+  font-size: 12px;
 }
 
 .legend-item:hover {
@@ -487,10 +463,10 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
 /* ── Chart footnote ───────────────────────────────────────────────────────── */
 .chart-note {
   margin-top: 10px;
-  font-size: 11px;
   line-height: 1.5;
   color: var(--text-3);
-  font-style: italic;
+  font-size: 12px;
+  font-style: normal;
 }
 
 /* ── Stale marker on the Current stat ─────────────────────────────────────── */
@@ -498,17 +474,17 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
   color: var(--red);
   font-weight: 700;
   text-transform: uppercase;
-  font-size: 10px;
   letter-spacing: 0.08em;
+  font-size: 11px;
 }
 
 /* ── Empty state ──────────────────────────────────────────────────────────── */
 .empty-msg {
   text-align: center;
   color: var(--text-3);
-  font-size: 13px;
   padding: 48px 0;
   font-weight: 500;
+  font-size: 14px;
 }
 
 /* ── Utility ──────────────────────────────────────────────────────────────── */
@@ -523,18 +499,18 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
 }
 
 .section-title {
-  font-size: 15px;
-  font-weight: 700;
   margin: 0 0 6px;
   color: var(--text-1);
-  letter-spacing: -0.01em;
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -.035em;
 }
 
 .section-desc {
-  font-size: 13px;
   color: var(--text-2);
   line-height: 1.6;
   margin: 0;
+  font-size: 14px;
 }
 
 /* Method cards */
@@ -552,31 +528,38 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 16px;
-  transition: border-color var(--transition);
+  box-shadow: var(--shadow);
+  transition: none;
 }
 
-.method-card:hover {
-  border-color: var(--border-hover);
-}
+
 
 .method-icon {
   font-size: 24px;
   line-height: 1;
   flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--accent-dim);
+  color: var(--accent);
 }
 
 .method-name {
-  font-size: 13px;
-  font-weight: 700;
   color: var(--text-1);
   margin-bottom: 6px;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -.02em;
 }
 
 .method-detail {
-  font-size: 12px;
   color: var(--text-2);
   line-height: 1.55;
   margin-bottom: 10px;
+  font-size: 13px;
 }
 
 .method-accuracy {
@@ -590,49 +573,51 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
 /* Badges */
 .badge {
   display: inline-block;
-  font-size: 10px;
   font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 4px;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  font-size: 11px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .badge-yellow {
-  background: rgba(245,158,11,0.15);
-  color: #f59e0b;
+  background: color-mix(in srgb, var(--eco-warm) 15%, transparent);
+  color: var(--eco-warm);
 }
 
 .badge-orange {
-  background: rgba(249,115,22,0.15);
-  color: #f97316;
+  background: color-mix(in srgb, var(--eco-warm) 15%, transparent);
+  color: var(--eco-warm);
 }
 
 .badge-blue {
-  background: rgba(99,102,241,0.15);
-  color: #818cf8;
+  background: color-mix(in srgb, var(--eco-blue) 15%, transparent);
+  color: var(--eco-blue);
 }
 
 .badge-green {
-  background: rgba(62,207,142,0.12);
   color: var(--accent);
+  background: var(--accent-dim);
 }
 
 .badge-purple {
-  background: rgba(167,139,250,0.15);
-  color: #a78bfa;
+  background: var(--surface-2);
+  color: var(--text-2);
 }
 
 /* Model table */
 .model-table {
   width: 100%;
-  border-collapse: collapse;
   font-size: 13px;
   margin-bottom: 16px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
   overflow: hidden;
+  border-collapse: separate;
+  border-spacing: 0;
+  box-shadow: var(--shadow);
 }
 
 .model-table thead tr {
@@ -642,12 +627,13 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
 .model-table th {
   text-align: left;
   padding: 10px 14px;
-  font-size: 10px;
-  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-3);
   border-bottom: 1px solid var(--border);
+  font-family: var(--eco-mono);
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .model-table td {
@@ -671,9 +657,9 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
 }
 
 .mono {
-  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
   font-size: 12px;
   color: var(--accent);
+  font-family: var(--eco-mono);
 }
 
 .source-cell {
@@ -685,22 +671,23 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
 .caveat-box {
   display: flex;
   gap: 12px;
-  background: rgba(245,158,11,0.07);
-  border: 1px solid rgba(245,158,11,0.22);
   border-radius: var(--radius);
   padding: 14px 16px;
+  background: color-mix(in srgb, var(--eco-warm) 9%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--eco-warm) 30%, transparent);
 }
 
 .caveat-icon {
   font-size: 18px;
   flex-shrink: 0;
   line-height: 1.4;
+  color: var(--eco-warm);
 }
 
 .caveat-text {
-  font-size: 12px;
   color: var(--text-2);
   line-height: 1.6;
+  font-size: 13px;
 }
 
 /* ════════════════════════════════════════════════════════════════════════════
@@ -716,23 +703,24 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
   border-radius: var(--radius);
   padding: 24px;
   margin-bottom: 16px;
+  box-shadow: var(--shadow);
 }
 
 .about-logo {
   width: 64px;
   height: 64px;
   border-radius: 14px;
-  box-shadow: 0 0 0 1px var(--border), 0 8px 24px rgba(0,0,0,0.4);
   flex-shrink: 0;
+  box-shadow: none;
 }
 
 .about-name {
-  font-size: 22px;
   font-weight: 800;
-  letter-spacing: -0.02em;
   color: var(--text-1);
   line-height: 1;
   margin-bottom: 4px;
+  font-size: 26px;
+  letter-spacing: -.045em;
 }
 
 .about-version {
@@ -760,20 +748,20 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
   border: 1px solid var(--border);
   border-radius: var(--radius);
   padding: 18px;
-  transition: border-color var(--transition);
+  box-shadow: var(--shadow);
+  transition: none;
 }
 
-.about-card:hover {
-  border-color: var(--border-hover);
-}
+
 
 .about-card-title {
-  font-size: 12px;
-  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
   color: var(--text-3);
   margin-bottom: 12px;
+  font-family: var(--eco-mono);
+  font-size: 11px;
+  font-weight: 500;
 }
 
 .about-list {
@@ -789,13 +777,13 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
 }
 
 .about-list code {
-  font-family: 'SF Mono', 'Fira Code', 'Consolas', monospace;
   font-size: 11px;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 3px;
   padding: 1px 5px;
   color: var(--accent);
+  font-family: var(--eco-mono);
 }
 
 /* Architecture flow */
@@ -816,16 +804,16 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
 }
 
 .arch-label {
-  font-size: 12px;
   font-weight: 700;
   color: var(--accent);
   margin-bottom: 4px;
+  font-size: 13px;
 }
 
 .arch-desc {
-  font-size: 11px;
   color: var(--text-3);
   line-height: 1.5;
+  font-size: 12px;
 }
 
 .arch-arrow {
@@ -845,34 +833,16 @@ body.light .scale-badge { border-color: rgba(39,169,108,0.35); }
   border-top: 1px solid var(--border);
 }
 
-/* ── optimizer-ui bridge ──────────────────────────────────────────────────
-   Maps this sheet's tokens onto the --eco-* names lib/optimizer-ui.css uses.
-   Declared on `body` (not :root) so it resolves AFTER body.light has swapped
-   the underlying tokens — the aliases then flip with the theme for free.
-   optimizer-ui.css must never hardcode a colour; add it here instead.
-
-   --accent-ink and --accent-ring have no equivalent in this sheet's palette,
-   so they are defined per theme below rather than aliased. */
-
-body {
-  --eco-surface:     var(--surface);
-  --eco-surface-2:   var(--surface-2);
-  --eco-border:      var(--border);
-  --eco-text-1:      var(--text-1);
-  --eco-text-2:      var(--text-2);
-  --eco-text-3:      var(--text-3);
-  --eco-accent:      var(--accent);
-  --eco-accent-ink:  #05130a;
-  --eco-accent-ring: var(--accent-glow);
-  --eco-radius:      var(--radius);
-  --eco-radius-sm:   var(--radius-sm);
-  --eco-fs-label:    11px;
-  --eco-fs-body:     13px;
-  --eco-gap:         12px;
-  --eco-pad:         14px;
-}
-
-body.light {
-  /* Dark ink on the light theme's accent would fail contrast; use white. */
-  --eco-accent-ink:  #ffffff;
-}
+/* ── New look: states and pieces the old sheet did not have ── */
+.theme-toggle:active { transform: scale(.94); }
+.theme-toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ico-sun { display: none; }
+body.light .ico-moon { display: none; }
+body.light .ico-sun { display: block; }
+.tab-head { margin: 0 0 30px; }
+.method-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.caveat-icon svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.share-toggle { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); font-size: 14px; font-weight: 700; cursor: pointer; }
+.share-toggle input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+.share-note { margin: 6px 0 0; font-size: 12px; line-height: 1.55; color: var(--text-2); }
+@media (max-width: 640px) { .method-grid, .about-grid { grid-template-columns: 1fr; } .stats-row { flex-wrap: wrap; } }

@@ -1,0 +1,65 @@
+/* lib/theme.css
+   EcoPrompt's look, shared by the popup and the Settings page: font, colours, wordmark,
+   titles, motion. Loaded first. Dark is the default; `body.light` overrides it.
+   The desktop app keeps its own copy in desktop/src/styles.css: change both. */
+
+@font-face {
+  font-family: "Figtree"; font-weight: 300 900; font-style: normal; font-display: swap;
+  src: url("../assets/fonts/figtree.woff2") format("woff2");
+}
+
+:root {
+  --eco-font: "Figtree", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --eco-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --eco-ease: cubic-bezier(.2, .8, .2, 1);
+  --eco-r-card: 16px; --eco-r-field: 12px; --eco-r-pill: 999px;
+}
+
+/* Dark: "ink" */
+body {
+  --eco-bg: #1a1c18; --eco-surface: #242721; --eco-surface-2: #2e322a; --eco-border: #3b4036;
+  --eco-text-1: #eeebe0; --eco-text-2: #c3c4b6; --eco-text-3: #a0a394;
+  --eco-accent: #93c47d; --eco-accent-strong: #a9d495; --eco-accent-ink: #12200c;
+  --eco-accent-soft: #2a3a23; --eco-accent-ring: rgba(147, 196, 125, .5);
+  --eco-blue: #86b0dc; --eco-warm: #e8b85a; --eco-danger: #ee8f82; --eco-rule: rgba(238, 235, 224, .06);
+  --eco-shadow: 0 8px 24px rgba(0, 0, 0, .22);
+}
+
+/* Light: "paper" */
+body.light {
+  --eco-bg: #f1efe6; --eco-surface: #fbfaf5; --eco-surface-2: #e9e6da; --eco-border: #d8d4c5;
+  --eco-text-1: #22241f; --eco-text-2: #4d5148; --eco-text-3: #5f6358;
+  --eco-accent: #3d6b35; --eco-accent-strong: #2c5226; --eco-accent-ink: #ffffff;
+  --eco-accent-soft: #e2ead9; --eco-accent-ring: rgba(61, 107, 53, .45);
+  --eco-blue: #2f5d8c; --eco-warm: #8a5a0c; --eco-danger: #a83a30; --eco-rule: rgba(34, 36, 31, .07);
+  --eco-shadow: 0 8px 22px rgba(49, 41, 30, .09);
+}
+
+/* page: warm paper with faint ruled lines */
+body {
+  font-family: var(--eco-font); color: var(--eco-text-1); background-color: var(--eco-bg);
+  background-image:
+    linear-gradient(var(--eco-rule) 1px, transparent 1px),
+    linear-gradient(90deg, var(--eco-rule) 1px, transparent 1px);
+  background-size: 100% 40px, 120px 100%;
+}
+button, input, textarea { font-family: inherit; }
+
+/* wordmark */
+.eco-word { font-weight: 800; font-size: 18px; letter-spacing: -.04em; color: var(--eco-text-1); }
+.eco-word::after { content: "."; color: var(--eco-accent); }
+.eco-mark { width: 24px; height: 24px; color: var(--eco-accent); flex: none; }
+
+/* title with the hand-drawn underline */
+.eco-title { position: relative; display: inline-block; margin: 0; font-weight: 800; font-size: 34px; line-height: 1; letter-spacing: -.045em; }
+.eco-title::after { content: "."; color: var(--eco-accent); }
+.eco-title svg { position: absolute; left: -2%; bottom: -.32em; width: 104%; height: .26em; overflow: visible; pointer-events: none; }
+.eco-title path { fill: none; stroke: var(--eco-accent); stroke-width: 7; stroke-linecap: round; stroke-dasharray: 1; animation: eco-scribble .5s .1s var(--eco-ease) both; }
+
+:is(button, a, input, textarea, [tabindex]):focus-visible { outline: 2px solid var(--eco-accent); outline-offset: 2px; }
+
+/* motion */
+@keyframes eco-scribble { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

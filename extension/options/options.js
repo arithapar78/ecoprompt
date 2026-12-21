@@ -34,7 +34,8 @@ let renderToken = 0;
 function applyTheme(dark) {
   isDark = dark;
   document.body.classList.toggle('light', !dark);
-  document.getElementById('theme-toggle').textContent = dark ? '🌙' : '☀️';
+  // Moon and sun SVGs both live in the button; CSS shows one per theme.
+  document.getElementById('theme-toggle').title = dark ? 'Switch to light mode' : 'Switch to dark mode';
 }
 
 function toggleTheme() {
@@ -723,4 +724,6 @@ ro.observe(document.getElementById('chart-wrap'));
   if (['day', 'week'].includes(stored.ecoPromptChartRange))       chartRange = stored.ecoPromptChartRange;
   syncToggles();
   loadAndRender();
+  // Canvas text drawn before the font arrives uses a fallback; draw it once more.
+  document.fonts.ready.then(() => loadAndRender());
 })();
