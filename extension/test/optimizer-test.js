@@ -273,6 +273,21 @@ for (const [input, want] of [
   check(got === want, `"the" removed: ${JSON.stringify(input.slice(0, 40))}`, `got: ${JSON.stringify(got)}`);
 }
 
+// ── Protected text inside protected text comes back whole ────────────────────
+// A number in a quote, strings in JSON, code in a table: these used to come out as "§P0§".
+
+for (const kept of [
+  '"wait 5 minutes"',
+  '{"name": "Sam Lee", "age": 12}',
+  '["a", "b", 3]',
+  '{"site": "https://example.com/the/page?v=2", "tags": ["x", "y 10 MB"]}',
+  '| Load `extension/` | wait 5 minutes |',
+  '```json\n{"a": "b 1"}\n```',
+]) {
+  const got = optimizePrompt(`Explain this:\n${kept}\nto my teacher`);
+  check(got.includes(kept) && !got.includes('§'), `comes back whole: ${JSON.stringify(kept)}`, `got: ${JSON.stringify(got)}`);
+}
+
 // ── Analytics events use the same counter as the popup ───────────────────────
 // Loads token-counter.js + analytics-tracker.js the way popup.html does, with stubbed
 // chrome.storage / fetch, and checks the event's numbers equal getTokenStats().

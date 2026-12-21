@@ -85,7 +85,10 @@ function protect(text) {
 }
 
 function restore(text, segs) {
-  return text.replace(PH_RE, (_, i) => segs[+i] ?? '');
+  // A protected segment can hold earlier ones (a number inside a quote inside JSON), so
+  // keep going until each is unwrapped. A segment only ever holds lower-numbered ones.
+  const put = (t, below) => t.replace(PH_RE, (_, i) => (+i < below ? put(segs[+i], +i) : ''));
+  return put(text, segs.length);
 }
 
 function protectSensitiveSegments(text) {
