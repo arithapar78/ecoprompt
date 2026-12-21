@@ -20,7 +20,9 @@ let replaceMode = false;   // the text box already had text: Insert overwrites i
 let optimized = '';
 let inputAtOptimize = '';
 let tokTimer = null;
+let tooLong = false;       // the text box held more than the widget will load
 
+const TOO_LONG = 'That text box is too long to load (over 20,000 characters). Paste the part you want to shorten.';
 const say = (t, err = false) => { const m = $('w-msg'); m.textContent = t; m.classList.toggle('error', err); };
 
 function setOpen(open) {
@@ -40,6 +42,7 @@ $('w-close').addEventListener('click', () => invoke(CLOSE_CMD));
 
 listen('widget-open', (e) => {
   const text = e.payload.text || '';
+  tooLong = !!e.payload.tooLong;
   replaceMode = text.trim().length > 0;
   setOpen(true);
   $('w-input').value = text;
@@ -48,7 +51,8 @@ listen('widget-open', (e) => {
   const ta = $('w-input');
   ta.focus();
   ta.setSelectionRange(ta.value.length, ta.value.length);
-  if (replaceMode) say('Loaded what is in the text box. Insert will replace it.');
+  if (tooLong) say(TOO_LONG, true);
+  else if (replaceMode) say('Loaded what is in the text box. Insert will replace it.');
 });
 listen('widget-close', () => setOpen(false));
 
@@ -100,7 +104,7 @@ $('w-grab').addEventListener('click', async () => {
   let text = '';
   try { text = await invoke('widget_field_text'); } catch (_) { /* handled below */ }
   if (!text.trim()) {
-    say('Couldn’t read this app’s text box. Paste your prompt above and click Optimize.', true);
+    say(tooLong ? TOO_LONG : 'Couldn’t read this app’s text box. Paste your prompt above and click Optimize.', true);
     $('w-input').focus();
     return;
   }

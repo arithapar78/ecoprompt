@@ -87,6 +87,12 @@ pub fn place_open(f: Rect, w: f64, h: f64, screen: Rect) -> (f64, f64) {
     (x, y)
 }
 
+/// What to load into the panel, and whether the box was too long to load. A long text is
+/// never cut: Insert replaces the whole box, so a cut copy would delete the rest of it.
+pub fn prefill(text: String) -> (String, bool) {
+    if text.chars().count() > MAX_PREFILL_CHARS { (String::new(), true) } else { (text, false) }
+}
+
 /// A field is worth a widget when it is editable text, big enough, and not a password.
 pub fn usable(f: &Field) -> bool {
     !f.secure && f.rect.w >= MIN_FIELD_W && f.rect.h >= MIN_FIELD_H
@@ -172,6 +178,23 @@ fn to_size(w: f64, h: f64) -> tauri::Size {
     if os::PHYSICAL { PhysicalSize::new(w, h).into() } else { LogicalSize::new(w, h).into() }
 }
 
+/// Window sizes are written in logical points. On platforms that work in physical pixels
+/// (Windows) they must grow with the display scale, or the panel is cut off at 125%+.
+fn size_scale(w: &WebviewWindow, p: (f64, f64)) -> f64 {
+    if !os::PHYSICAL {
+        return 1.0;
+    }
+    let mons = w.available_monitors().unwrap_or_default();
+    mons.iter()
+        .find(|m| {
+            let (x, y) = (m.position().x as f64, m.position().y as f64);
+            p.0 >= x && p.0 < x + m.size().width as f64 && p.1 >= y && p.1 < y + m.size().height as f64
+        })
+        .or(mons.first())
+        .map(|m| m.scale_factor())
+        .unwrap_or(1.0)
+}
+
 /// The monitor containing `p`, in the same units as `Rect`s (points on Mac, pixels on
 /// Windows); falls back to the first monitor.
 fn screen_for(w: &WebviewWindow, p: (f64, f64)) -> Rect {
@@ -191,9 +214,10 @@ fn screen_for(w: &WebviewWindow, p: (f64, f64)) -> Rect {
 
 fn show_collapsed(app: &AppHandle, f: Field) {
     let Some(w) = app.get_webview_window("widget") else { return };
-    let (x, y) = place_collapsed(f.rect, COLLAPSED.0 - 12.0);
-    let _ = w.set_size(to_size(COLLAPSED.0, COLLAPSED.1));
-    let _ = w.set_position(to_pos(x - 6.0, y - 6.0));
+    let k = size_scale(&w, (f.rect.x, f.rect.y));
+    let (x, y) = place_collapsed(f.rect, (COLLAPSED.0 - 12.0) * k);
+    let _ = w.set_size(to_size(COLLAPSED.0 * k, COLLAPSED.1 * k));
+    let _ = w.set_position(to_pos(x - 6.0 * k, y - 6.0 * k));
     let st = state(app);
     if !st.visible.swap(true, Ordering::SeqCst) {
         crate::matrix::event("orb_shown", json!({
@@ -455,7 +479,7 @@ pub fn widget_expand(app: AppHandle) {
     let Some(f) = *st.target.lock().unwrap() else { return };
     // Read the field's text now, before our own window takes focus.
     let text = (f.pid != 0).then(|| os::field_text(f.pid as i32)).flatten().unwrap_or_default();
-    let text: String = text.chars().take(MAX_PREFILL_CHARS).collect();
+    let (text, too_long) = prefill(text);
     *st.snapshot.lock().unwrap() = text.clone();
     log::info!("widget opened (prefill {} chars)", text.chars().count());
     crate::matrix::event("open", json!({ "prefill_chars": text.chars().count() }));
@@ -465,15 +489,16 @@ pub fn widget_expand(app: AppHandle) {
     *st.last_open.lock().unwrap() = Instant::now();
     *st.grace_until.lock().unwrap() = Instant::now() + Duration::from_millis(700);
     let scr = screen_for(&w, (f.rect.x, f.rect.y));
-    let (x, y) = place_open(f.rect, OPEN.0 - 24.0, OPEN.1 - 24.0, scr);
-    let _ = w.set_size(to_size(OPEN.0, OPEN.1));
-    let _ = w.set_position(to_pos(x - 12.0, y - 12.0));
+    let k = size_scale(&w, (f.rect.x, f.rect.y));
+    let (x, y) = place_open(f.rect, (OPEN.0 - 24.0) * k, (OPEN.1 - 24.0) * k, scr);
+    let _ = w.set_size(to_size(OPEN.0 * k, OPEN.1 * k));
+    let _ = w.set_position(to_pos(x - 12.0 * k, y - 12.0 * k));
     let first = !st.visible.swap(true, Ordering::SeqCst);
     on_main(&w, move |w| {
         if first { os::show(w); }
         os::focus_for_input(w);
     });
-    let _ = app.emit_to("widget", "widget-open", json!({ "text": text }));
+    let _ = app.emit_to("widget", "widget-open", json!({ "text": text, "tooLong": too_long }));
 }
 
 /// The text the box held when the widget opened, for the "add text from my text box and
@@ -519,6 +544,7 @@ pub(crate) async fn insert_into(app: &AppHandle, pid: i64, text: String, replace
     }
     // Close the panel completely so the keyboard goes back to the target before pasting.
     st.expanded.store(false, Ordering::SeqCst);
+    st.snapshot.lock().unwrap().clear();
     let _ = app.emit_to("widget", "widget-close", ());
     hide(app);
     std::thread::sleep(Duration::from_millis(120));
@@ -627,6 +653,8 @@ pub fn set_widget_enabled(app: AppHandle, enabled: bool) -> Result<(), String> {
     st.enabled.store(enabled, Ordering::SeqCst);
     if !enabled {
         st.expanded.store(false, Ordering::SeqCst);
+        st.snapshot.lock().unwrap().clear();
+        os::forget_field();
         hide(&app);
     }
     Ok(())
@@ -666,6 +694,14 @@ mod tests {
         assert_eq!(paste_landed(Some(7u64), Some(7u64)), Some(false));
         assert_eq!(paste_landed(None, Some(7u64)), None);
         assert_eq!(paste_landed(Some(7u64), None), None);
+    }
+
+    #[test]
+    fn a_long_box_is_not_cut_because_insert_replaces_all_of_it() {
+        assert_eq!(prefill("hello".into()), ("hello".to_string(), false));
+        let max = "é".repeat(MAX_PREFILL_CHARS);
+        assert_eq!(prefill(max.clone()), (max, false));
+        assert_eq!(prefill("a".repeat(MAX_PREFILL_CHARS + 1)), (String::new(), true));
     }
 
     #[test]

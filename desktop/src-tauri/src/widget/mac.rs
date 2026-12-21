@@ -148,6 +148,25 @@ fn app_element(pid: i32) -> Owned {
     app
 }
 
+/// The text box `probe` last found (never a password field), kept so that reading it later
+/// reads that exact box. Clicking the widget's own button is a click too: without this, the
+/// next lookup hit-tests whatever is under the mouse, which in apps that do not report a
+/// focused element is often not the text box, and the widget then opened empty.
+static LAST_FIELD: Mutex<Option<(i32, Owned)>> = Mutex::new(None);
+
+fn last_field(pid: i32) -> Option<Owned> {
+    let guard = LAST_FIELD.lock().unwrap();
+    match guard.as_ref() {
+        Some((p, el)) if *p == pid => Some(el.clone()),
+        _ => None,
+    }
+}
+
+/// Drop the remembered text box (the widget was turned off).
+pub fn forget_field() {
+    *LAST_FIELD.lock().unwrap() = None;
+}
+
 fn is_text_role(role: &str) -> bool {
     matches!(role, "AXTextField" | "AXTextArea" | "AXComboBox")
 }
@@ -379,14 +398,20 @@ pub fn probe(pid: i32) -> Result<Field, String> {
     let (Some(p), Some(s)) = (point_attr(&el, "AXPosition"), size) else {
         return Err(format!("{ctx} -> no position/size"));
     };
+    *LAST_FIELD.lock().unwrap() = if secure { None } else { Some((pid, el.clone())) };
     Ok(Field { rect: Rect { x: p.x, y: p.y, w: s.width, h: s.height }, secure, pid: pid as i64 })
 }
 
-/// Current contents of the focused field, to pre-fill the widget. Only called when the
-/// user opens the widget; never for secure fields, never logged.
+/// Current contents of the focused field: to pre-fill the widget when the user opens it, and
+/// to confirm an Insert. Never for secure fields, never logged. Order: the focused element
+/// the app reports, the box `probe` last found, then a fresh search.
 pub fn field_text(pid: i32) -> Option<String> {
     let app = app_element(pid);
-    let el = focused_text_element(pid, &app).ok()?;
+    let is_text = |el: &Owned| str_attr(el, "AXRole").map(|r| is_text_role(&r)).unwrap_or(false);
+    let el = attr(&app, "AXFocusedUIElement")
+        .filter(|e| is_text(e))
+        .or_else(|| last_field(pid).filter(|e| is_text(e)))
+        .or_else(|| focused_text_element(pid, &app).ok())?;
     if str_attr(&el, "AXSubrole").as_deref() == Some("AXSecureTextField") {
         return None;
     }

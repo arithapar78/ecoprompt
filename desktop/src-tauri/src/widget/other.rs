@@ -10,6 +10,7 @@ pub fn app_name(_pid: i32) -> Option<String> { None }
 pub fn front_pid() -> Option<i32> { None }
 pub fn focused_field(_pid: i32) -> Option<Field> { None }
 pub fn field_text(_pid: i32) -> Option<String> { None }
+pub fn forget_field() {}
 pub fn activate(_pid: i32) -> bool { false }
 pub fn send_paste(_replace: bool) -> bool { false }
 

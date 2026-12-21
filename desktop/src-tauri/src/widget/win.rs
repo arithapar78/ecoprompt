@@ -87,6 +87,8 @@ pub fn field_text(pid: i32) -> Option<String> {
     })
 }
 
+pub fn forget_field() {}
+
 pub fn activate(_pid: i32) -> bool {
     let h = LAST_HWND.load(Ordering::SeqCst);
     h != 0 && unsafe { SetForegroundWindow(HWND(h as *mut _)).as_bool() }
