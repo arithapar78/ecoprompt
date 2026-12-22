@@ -327,3 +327,10 @@ html.compact #view-energy, html.compact #view-settings { display: none; }
 .btn:active:not(:disabled) { transform: scale(.97); box-shadow: none; }
 .stat.accent { background: var(--eco-accent-soft); }
 .ghost:active:not(:disabled) { transform: scale(.97); }
+
+/* ── First-open question about anonymous counts ──────────────── */
+.ask { width: min(460px, calc(100% - 32px)); padding: 24px; color: var(--eco-text-1); background: var(--eco-surface-solid); border: 1px solid var(--eco-border); border-radius: var(--eco-r-card); box-shadow: var(--eco-shadow); }
+.ask::backdrop { background: rgba(0, 0, 0, .45); }
+.ask p { margin: 12px 0 0; font-size: 14px; }
+.ask h2:focus-visible { outline: none; }
+.ask-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }

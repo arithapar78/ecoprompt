@@ -67,7 +67,7 @@ assert.match(forwarded[0], /"engine":"rules".*"tokensSaved":\d+/);
 // 3. Telemetry path: recordInsert must pass only counts, allow-listed labels and an opaque
 //    hash to Rust, never any prompt text.
 const sent = [];
-globalThis.window.__TAURI__ = { core: { invoke: async (cmd, args) => { sent.push({ cmd, args }); return { counted: true, askConsent: false }; } } };
+globalThis.window.__TAURI__ = { core: { invoke: async (cmd, args) => { sent.push({ cmd, args }); return { counted: true }; } } };
 const { recordInsert } = await import('../src/telemetry.js');
 for (const p of PROMPTS) {
   const out = globalThis.window.EcoPromptOptimizer.optimizePrompt(p);

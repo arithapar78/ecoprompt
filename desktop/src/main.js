@@ -295,11 +295,23 @@ if (tauri) {
 
   // Anonymous token counts: opt-in toggle, local running totals, reset ID.
   const shareToggle = $('share-toggle'), shareStatus = $('share-status'), shareTotals = $('share-totals');
+  const shareAsk = $('share-ask');
+  async function answerShare(share) {
+    try { await invoke('telemetry_set_consent', { share }); } catch (_) { shareAsk.close(); return; }
+    refreshShare();
+  }
+  $('share-ask-yes').addEventListener('click', () => answerShare(true));
+  $('share-ask-no').addEventListener('click', () => answerShare(false));
+  // Esc means no.
+  shareAsk.addEventListener('cancel', (e) => { e.preventDefault(); answerShare(false); });
   async function refreshShare() {
     let st;
     try { st = await invoke('telemetry_status'); } catch (_) { return; }
     shareToggle.checked = st.consent === true;
     shareStatus.textContent = st.consent === true ? `Sharing is on. ${st.queueLen} waiting to send.` : st.consent === false ? 'Sharing is off. Nothing is queued or sent.' : 'Not chosen yet. Nothing is queued or sent.';
+    // Asked once: closes for good as soon as there is an answer, given here or in Settings.
+    if (st.consent == null) { if (!shareAsk.open) shareAsk.showModal(); }
+    else if (shareAsk.open) shareAsk.close();
     shareTotals.textContent = `Your total so far (an estimate, from prompts you inserted): ${st.totalTokensSaved.toLocaleString()} tokens saved across ${st.totalInserts.toLocaleString()} prompts.`;
   }
   shareToggle.addEventListener('change', async () => {

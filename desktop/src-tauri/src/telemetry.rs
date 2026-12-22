@@ -27,7 +27,6 @@ const SEEN_CAP: usize = 200;
 const BATCH: usize = 50;
 const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_TOKENS: u64 = 99_999;
-static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -245,8 +244,6 @@ pub struct Status {
 #[serde(rename_all = "camelCase")]
 pub struct Recorded {
     counted: bool,
-    /// The webview should now show the Share / No thanks card.
-    ask_consent: bool,
 }
 
 fn consent(app: &AppHandle) -> Option<bool> {
@@ -304,12 +301,7 @@ pub fn telemetry_record(app: AppHandle, input: InsertInput) -> Result<Recorded, 
     if queued {
         spawn_flush(app.clone());
     }
-    // Ask once per app run, and only until the user has chosen.
-    let ask = counted && share.is_none() && !ASKED.swap(true, std::sync::atomic::Ordering::SeqCst);
-    if ask {
-        crate::consent_card(&app);
-    }
-    Ok(Recorded { counted, ask_consent: ask })
+    Ok(Recorded { counted })
 }
 
 #[tauri::command]
@@ -325,7 +317,6 @@ pub fn telemetry_set_consent(app: AppHandle, share: bool) -> Result<(), String> 
         t.save(&g);
     }
     log::info!("telemetry: sharing turned {}", if share { "on" } else { "off" });
-    crate::hide_toast(&app);
     if share {
         spawn_flush(app);
     }

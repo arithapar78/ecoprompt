@@ -200,7 +200,7 @@
             <h2 class="card-title">Anonymous token counts</h2>
             <div class="setting">
               <label class="check"><input id="share-toggle" type="checkbox" /> <span>Share anonymous token-savings counts</span></label>
-              <p class="muted">Off until you choose. When on, each time you click <b>Insert</b> on an optimized prompt (floating widget or menu bar panel), EcoPrompt sends only numbers: how many tokens and characters before and after, the date, a random anonymous ID, and whether it was inserted or copied. Never your text, never app names, window titles or websites. Optimizing, Copy and the quick-optimize hotkey send nothing.</p>
+              <p class="muted">Off until you choose. When on, each time you click <b>Insert</b> on an optimized prompt (floating widget or menu bar panel), EcoPrompt sends how many tokens and characters before and after, the date and time, a random anonymous ID, the optimization level, whether it was inserted or copied, whether you used the widget or the menu bar, your app version, and Mac, Windows or Linux. Never your text, never app names, window titles or websites. Optimizing, Copy and the quick-optimize hotkey send nothing.</p>
               <p class="perm" id="share-status" role="status" aria-live="polite"></p>
               <p class="muted" id="share-totals"></p>
               <div class="row">
@@ -242,6 +242,20 @@
       </div>
     </main>
   </div>
+
+  <!-- First open: asks once whether to share anonymous counts. Off unless the user says yes.
+       Keep this text in step with `Event` in src-tauri/src/telemetry.rs. -->
+  <dialog id="share-ask" class="ask" aria-labelledby="share-ask-title">
+    <h2 id="share-ask-title" class="card-title" tabindex="-1" autofocus>Share anonymous token counts?</h2>
+    <p>It helps us see how much EcoPrompt saves. It stays off unless you say yes.</p>
+    <p><b>What is sent, each time you click Insert:</b> token and character counts before and after, the date and time, a random ID, the optimization level, whether the text was inserted or copied, whether you used the widget or the menu bar, your app version, and Mac, Windows or Linux.</p>
+    <p><b>Never sent:</b> your prompts, your name or email, or the apps and websites you use.</p>
+    <p class="muted">You can change this any time in Settings.</p>
+    <div class="ask-actions">
+      <button id="share-ask-no" class="ghost" type="button">No thanks</button>
+      <button id="share-ask-yes" class="btn small" type="button">Yes, share counts</button>
+    </div>
+  </dialog>
 
   <!-- Hidden diagnostics panel: Cmd/Ctrl+Shift+D. Never contains prompts. -->
   <aside id="debug-panel" class="debug" role="dialog" aria-modal="true" aria-labelledby="debug-title" hidden>
