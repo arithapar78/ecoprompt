@@ -69,8 +69,14 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 
 // ── Tab metadata cache ─────────────────────────────────────────────────────
 
+// Only pages the user is on: background tabs are never kept, matching what the
+// question and Settings say. An old entry goes when its background tab changes.
 function cacheTab(tab) {
   if (!energyOn || !tab || tab.id == null) return;
+  if (!tab.active) {
+    delete tabInfo[tab.id];
+    return;
+  }
   tabInfo[tab.id] = { url: tab.url, title: tab.title };
 }
 
