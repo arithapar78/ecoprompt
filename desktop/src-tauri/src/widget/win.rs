@@ -31,6 +31,11 @@ pub fn trusted() -> bool {
 }
 
 pub fn request_permission() {}
+pub fn open_settings() {}
+pub fn clear_stale_permission(_bundle_id: &str) {}
+pub fn trusted_everywhere() -> bool { trusted() }
+pub fn os_version() -> String { String::new() }
+pub fn write_field(_pid: i32, _text: &str, _replace: bool) -> bool { false }
 
 pub fn app_name(_pid: i32) -> Option<String> { None }
 
@@ -85,6 +90,8 @@ pub fn field_text(pid: i32) -> Option<String> {
         vp.CurrentValue().ok().map(|b| b.to_string())
     })
 }
+
+pub fn forget_field() {}
 
 pub fn activate(_pid: i32) -> bool {
     let h = LAST_HWND.load(Ordering::SeqCst);

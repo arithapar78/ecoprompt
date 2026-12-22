@@ -22,7 +22,7 @@ use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Webview
 use tauri_plugin_clipboard_manager::ClipboardExt;
 
 /// Logical size of the panel window (the panel card has a 12 px transparent margin).
-pub const SIZE: (f64, f64) = (404.0, 408.0);
+pub const SIZE: (f64, f64) = (404.0, 448.0);
 const GAP: f64 = 4.0;
 const EDGE: f64 = 8.0;
 const TOP_OFFSET: f64 = 60.0;
@@ -289,7 +289,7 @@ mod tests {
     use super::*;
     fn r(x: f64, y: f64, w: f64, h: f64) -> Rect { Rect { x, y, w, h } }
     const W: f64 = 404.0;
-    const H: f64 = 408.0;
+    const H: f64 = 448.0;
 
     #[test]
     fn mac_menu_bar_icon_puts_panel_directly_below_centered() {
@@ -368,9 +368,9 @@ mod tests {
 
     #[test]
     fn hotkey_panel_never_leaves_a_tiny_screen() {
-        let work = r(0.0, 0.0, 800.0, 420.0);
+        let work = r(0.0, 0.0, 800.0, 460.0);
         let (_, y) = place_top_center(work, W, H, 1.0);
-        assert_eq!(y, 12.0); // 420 - 408
+        assert_eq!(y, 12.0); // 460 - 448
     }
 
     #[test]

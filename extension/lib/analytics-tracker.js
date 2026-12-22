@@ -1,5 +1,9 @@
 // lib/analytics-tracker.js
 // Anonymous prompt optimization analytics — no prompt text is ever sent.
+// OPT-IN: nothing is uploaded unless the user turned on "Share anonymous token counts"
+// on the Settings page. Versions up to 10.1.3 switched the old key
+// (ecoPromptAnalyticsConsent) on by themselves, so its value is not a choice the user
+// made: it is ignored and removed.
 console.log('[EcoPrompt Analytics] analytics-tracker.js loaded');
 
 const ECO_ANALYTICS_ENDPOINT =
@@ -7,7 +11,8 @@ const ECO_ANALYTICS_ENDPOINT =
 
 const ECO_ANALYTICS_KEYS = {
   USER_ID: "ecoPromptAnonymousUserId",
-  CONSENT: "ecoPromptAnalyticsConsent",
+  CONSENT: "ecoPromptShareCounts",
+  OLD_CONSENT: "ecoPromptAnalyticsConsent",
   LOCAL_EVENTS: "ecoPromptLocalOptimizationEvents"
 };
 
@@ -18,6 +23,15 @@ async function ecoGetStorageValue(key) {
 
 async function ecoSetStorageValue(key, value) {
   await chrome.storage.local.set({ [key]: value });
+}
+
+/** True only when the user turned sharing on. */
+async function ecoGetShareConsent() {
+  return (await ecoGetStorageValue(ECO_ANALYTICS_KEYS.CONSENT)) === true;
+}
+
+async function ecoSetShareConsent(on) {
+  await ecoSetStorageValue(ECO_ANALYTICS_KEYS.CONSENT, on === true);
 }
 
 async function ecoGetOrCreateAnonymousUserId() {
@@ -43,9 +57,7 @@ async function ecoSaveEventLocally(event) {
 }
 
 async function ecoSendEventToDatabase(event) {
-  const consent = await ecoGetStorageValue(ECO_ANALYTICS_KEYS.CONSENT);
-
-  if (consent !== true) {
+  if (!(await ecoGetShareConsent())) {
     console.log("[EcoPrompt Analytics] Skipped upload: consent is off");
     return { skipped: true };
   }
@@ -131,8 +143,8 @@ async function ecoTrackPromptOptimization({
   console.log("[EcoPrompt Analytics] Event tracked:", event.eventId, `(${tokensSaved} tokens saved)`);
 
   try {
-    await ecoSendEventToDatabase(event);
-    console.log("[EcoPrompt Analytics] Event sent:", event);
+    const result = await ecoSendEventToDatabase(event);
+    if (!result?.skipped) console.log("[EcoPrompt Analytics] Event sent:", event);
   } catch (error) {
     console.warn("[EcoPrompt Analytics] Saved locally but upload failed:", error);
   }
@@ -140,4 +152,8 @@ async function ecoTrackPromptOptimization({
   return event;
 }
 
+chrome.storage.local.remove(ECO_ANALYTICS_KEYS.OLD_CONSENT);
+
 window.ecoTrackPromptOptimization = ecoTrackPromptOptimization;
+window.ecoGetShareConsent = ecoGetShareConsent;
+window.ecoSetShareConsent = ecoSetShareConsent;

@@ -69,6 +69,7 @@
               <button type="button" class="eco-opt-copy" data-eco="copy">Copy</button>
             </div>
             <div class="eco-opt-output" data-eco="output"></div>
+            <div class="eco-trim" data-eco="trim" aria-hidden="true"></div>
 
             <div class="eco-opt-statgrid">
               <div class="eco-opt-stat">
@@ -129,10 +130,10 @@
    * changing one here changes both, which is the point.
    */
   function formatSavings(stats) {
-    // Energy: µWh below 1 mWh, else Wh — the unit label switches with it.
+    // Energy: mWh below 0.001 Wh, else Wh — the unit label switches with it.
     const wh = stats.energySavedWh;
     const energyValue = wh < 0.001 ? (wh * 1000).toFixed(4) : wh.toFixed(6);
-    const energyUnit  = wh < 0.001 ? 'µWh' : 'Wh';
+    const energyUnit  = wh < 0.001 ? 'mWh' : 'Wh';
 
     return {
       energyValue,
@@ -195,6 +196,7 @@
           q('tok-after').textContent     = stats.optimizedTokens;
           q('tok-saved').textContent     = stats.tokensSaved;
           q('reduction').textContent     = `${stats.percentReduction}%`;
+          q('trim').style.setProperty('--kept', `${100 - stats.percentReduction}%`);
           q('words-removed').textContent = `${stats.wordsRemoved} words`;
 
           const f = formatSavings(stats);

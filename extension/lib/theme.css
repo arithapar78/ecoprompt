@@ -1,0 +1,71 @@
+/* lib/theme.css
+   EcoPrompt's look, shared by the popup and the Settings page: font, colours, wordmark,
+   titles, motion. Loaded first. Dark is the default; `body.light` overrides it.
+   The desktop app keeps its own copy in desktop/src/styles.css: change both. */
+
+@font-face {
+  font-family: "Recursive"; font-weight: 400 900; font-style: normal; font-display: swap;
+  src: url("../assets/fonts/recursive.woff2") format("woff2");
+}
+/* The same file with its monospace axis on: prompt text and labels. */
+@font-face {
+  font-family: "Recursive Mono"; font-weight: 400 900; font-style: normal; font-display: swap;
+  src: url("../assets/fonts/recursive.woff2") format("woff2"); font-variation-settings: "MONO" 1;
+}
+
+:root {
+  --eco-font: "Recursive", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --eco-mono: "Recursive Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --eco-ease: cubic-bezier(.2, .8, .2, 1);
+  /* Leaf corners: the logo's outline. Round top-left and bottom-right, cut at the other two. */
+  --eco-r-card: 22px 4px 22px 4px; --eco-r-btn: 14px 3px 14px 3px; --eco-r-field: 6px; --eco-r-pill: 10px 3px 10px 3px;
+}
+
+/* Dark: "forest at night" */
+body {
+  --eco-bg: #0d1f19; --eco-surface: #143027; --eco-surface-2: #1c3d32; --eco-border: #2f5546;
+  --eco-text-1: #eaf4ec; --eco-text-2: #b9d0c1; --eco-text-3: #97b3a4;
+  --eco-accent: #8fd68f; --eco-accent-strong: #ace5a8; --eco-accent-ink: #08210f;
+  --eco-accent-soft: #21503a; --eco-accent-ring: rgba(143, 214, 143, .5);
+  --eco-blue: #8dbbe6; --eco-warm: #f2bb52; --eco-danger: #f29a8d; --eco-rule: rgba(234, 244, 236, .08);
+  --eco-readout: #1f4f3b; --eco-readout-1: #f1f7ee; --eco-readout-2: #b9d3c2; --eco-spark: #ffc14d; --eco-cut: #f2bb52;
+  --eco-shadow: 0 1px 2px rgba(0, 0, 0, .25);
+}
+
+/* Light: "daylight" */
+body.light {
+  --eco-bg: #e4ede4; --eco-surface: #f8fbf7; --eco-surface-2: #dce8dd; --eco-border: #bccfc0;
+  --eco-text-1: #10291f; --eco-text-2: #395146; --eco-text-3: #496155;
+  --eco-accent: #1f6a40; --eco-accent-strong: #154d2e; --eco-accent-ink: #ffffff;
+  --eco-accent-soft: #cde4d0; --eco-accent-ring: rgba(31, 106, 64, .45);
+  --eco-blue: #285f8a; --eco-warm: #855200; --eco-danger: #a5352b; --eco-rule: rgba(16, 41, 31, .09);
+  --eco-readout: #123a2b; --eco-readout-1: #f1f7ee; --eco-readout-2: #b2cdbb; --eco-spark: #ffc14d; --eco-cut: #b87608;
+  --eco-shadow: 0 1px 2px rgba(16, 41, 31, .08);
+}
+
+body { font-family: var(--eco-font); color: var(--eco-text-1); background-color: var(--eco-bg); }
+button, input, textarea { font-family: inherit; }
+/* Prompts are set in the monospace cut, like text at a command line. */
+.eco-mono, textarea, .output, .eco-opt-output { font-family: var(--eco-mono); font-variation-settings: "MONO" 1; }
+
+/* wordmark: "Eco" in the sans cut, "Prompt" in the monospace cut of the same font */
+.eco-word { font-weight: 800; font-size: 18px; letter-spacing: -.03em; color: var(--eco-text-1); }
+.eco-word b { font: inherit; font-family: var(--eco-mono); font-variation-settings: "MONO" 1; letter-spacing: -.06em; color: var(--eco-accent); }
+.eco-mark { width: 24px; height: 24px; color: var(--eco-accent); flex: none; }
+
+/* page title */
+.eco-title { margin: 0; font-weight: 800; font-size: 32px; line-height: 1.1; letter-spacing: -.03em; }
+
+/* Trim bar: how much of the prompt was kept (solid) and cut (hatched). Set --kept from JS. */
+.eco-trim { --kept: 100%; display: flex; gap: 3px; height: 10px; }
+.eco-trim::before { content: ""; width: var(--kept); background: var(--eco-accent); border-radius: 8px 0 0 2px; clip-path: polygon(0 0, 100% 0, calc(100% - 5px) 100%, 0 100%); }
+.eco-trim::after {
+  content: ""; flex: 1; margin-left: -5px; border-radius: 0 2px 8px 0; clip-path: polygon(5px 0, 100% 0, 100% 100%, 0 100%);
+  background: repeating-linear-gradient(-63deg, var(--eco-cut) 0 2px, transparent 2px 6px);
+}
+
+:is(button, a, input, textarea, [tabindex]):focus-visible { outline: 2px solid var(--eco-accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

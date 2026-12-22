@@ -87,41 +87,13 @@ fn create_toast_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .build()
 }
 
-/// The Share / No thanks card: a sticky toast (stays until the user chooses).
-pub(crate) fn consent_card(app: &AppHandle) {
-    let Some(w) = app.get_webview_window("toast") else { return };
-    let _ = app.emit_to("toast", "toast", json!({
-        "message": "Share anonymous token-savings counts? Only numbers, never your text.",
-        "undo": false,
-        "consent": true,
-    }));
-    if let Ok(Some(m)) = w.primary_monitor() {
-        let scale = m.scale_factor();
-        let _ = w.set_size(tauri::PhysicalSize::new((340.0 * scale) as u32, (128.0 * scale) as u32));
-        let x = m.position().x + m.size().width as i32 - ((340.0 + 16.0) * scale) as i32;
-        let y = m.position().y + (40.0 * scale) as i32;
-        let _ = w.set_position(PhysicalPosition::new(x, y));
-    }
-    // A newer generation keeps earlier auto-hide timers from closing it.
-    app.state::<AppState>().toast_gen.fetch_add(1, Ordering::SeqCst);
-    let _ = w.show();
-}
-
-pub(crate) fn hide_toast(app: &AppHandle) {
-    app.state::<AppState>().toast_gen.fetch_add(1, Ordering::SeqCst);
-    if let Some(w) = app.get_webview_window("toast") {
-        let _ = w.hide();
-        let _ = w.set_size(tauri::PhysicalSize::new((340.0 * w.scale_factor().unwrap_or(1.0)) as u32, (84.0 * w.scale_factor().unwrap_or(1.0)) as u32));
-    }
-}
-
 /// Show a small toast near the top-right of the primary monitor.
 pub(crate) fn toast(app: &AppHandle, message: &str, undo: bool) {
     let Some(w) = app.get_webview_window("toast") else {
         log::warn!("toast window missing; message dropped");
         return;
     };
-    let _ = app.emit_to("toast", "toast", json!({ "message": message, "undo": undo, "consent": false }));
+    let _ = app.emit_to("toast", "toast", json!({ "message": message, "undo": undo }));
     if let Ok(Some(m)) = w.primary_monitor() {
         let scale = m.scale_factor();
         let _ = w.set_size(tauri::PhysicalSize::new((340.0 * scale) as u32, (84.0 * scale) as u32));
@@ -303,6 +275,18 @@ pub(crate) fn settings_path(app: &AppHandle) -> std::path::PathBuf {
 #[tauri::command]
 fn get_settings(app: AppHandle) -> settings::Settings {
     settings::load(&settings_path(&app))
+}
+
+/// Light or dark for every EcoPrompt window; `None` follows the computer. The pages need
+/// nothing else: their `prefers-color-scheme` rules follow the app's theme.
+#[tauri::command]
+fn set_theme(app: AppHandle, theme: Option<tauri::Theme>) -> Result<(), String> {
+    let path = settings_path(&app);
+    let mut s = settings::load(&path);
+    s.theme = theme;
+    settings::save(&path, &s).map_err(|e| format!("Couldn't save settings: {e}"))?;
+    app.set_theme(theme);
+    Ok(())
 }
 
 /// macOS: whether to hide the Dock icon while the main window is closed.
@@ -725,6 +709,7 @@ pub fn run() {
             telemetry::telemetry_set_consent,
             telemetry::telemetry_reset_id,
             set_hide_dock,
+            set_theme,
             get_energy_snapshot,
             get_history,
             get_diagnostics,
@@ -734,8 +719,10 @@ pub fn run() {
             widget::widget_status,
             widget::set_widget_enabled,
             widget::request_accessibility,
+            widget::open_accessibility_settings,
             widget::widget_expand,
             widget::widget_collapse,
+            widget::widget_field_text,
             widget::widget_insert,
             check_update,
             install_update,
@@ -769,6 +756,9 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             apply_log_level(debug_wanted(&handle));
+            if let Some(theme) = settings::load(&settings_path(&handle)).theme {
+                handle.set_theme(Some(theme));
+            }
             let data_dir = handle.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("ecoprompt"));
             app.manage(monitor::Monitor::new(&data_dir));
             app.manage(telemetry::Telemetry::new(&data_dir));

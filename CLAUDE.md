@@ -32,7 +32,9 @@ This is a Manifest V3 Chrome extension with no external dependencies or bundler.
 | `lib/ai-energy-database.js` | AI site detection patterns + `AIEnergyManager` class |
 | `lib/storage.js` | `appendWatts` / `readHistory` / `clearHistory` against `chrome.storage.local` |
 | `lib/optimizer-ui.js` | **Shared** optimizer UI mounted by BOTH popup and Settings page — input, metrics, output, Copy, backend event. One implementation, two mount points |
-| `lib/optimizer-ui.css` | Styles for the above; no hardcoded colors, only `--eco-*` vars bridged from `popup.css` / `options.css` |
+| `lib/theme.css` | The look: Recursive font (bundled in `assets/fonts/`), every color and corner shape as an `--eco-*` token, wordmark, titles, trim bar. Loaded first by the popup and Settings page. `popup.css` / `options.css` only alias these tokens; never put a color in them |
+| `lib/optimizer-ui.css` | Styles for the shared optimizer; no hardcoded colors, only `--eco-*` vars |
+| `lib/analytics-tracker.js` | Anonymous counts, **opt-in only**: uploads nothing unless the user turned on "Share anonymous token counts" (Settings, About). Never set `ecoPromptShareCounts` from code; the old auto-enabled key is ignored and removed |
 | `popup/popup.js` | Reads `totalWatts` from SW; does NOT re-estimate. Mounts `optimizer-ui` lazily |
 | `options/options.js` | Reads history array, renders canvas bar chart, computes Current/Avg/Peak stats, mounts `optimizer-ui` lazily on the `#optimizer` tab |
 | `test/sampling-fidelity.js` | Proves the duty-cycled sampler tracks ground truth within ±10% across 5 page profiles |
@@ -72,6 +74,15 @@ changing any of these.
 
 Do not add: premium access, full analytics dashboard, OODA agent, pattern recognition, notifications, website integration, export/import, or advanced settings. MVP only.
 
+## Look and logo
+
+- Logo sources are the SVGs in `design/logo/`. Regenerate PNGs with `npm run tauri icon` in `desktop/` (see `desktop/README.md`); do not edit PNGs by hand. `small.svg` is for 16 and 32 px, `mark.svg` is the one-color version used inside the UI and for the Mac menu bar.
+- The extension theme (`extension/lib/theme.css`) and the desktop theme (top of `desktop/src/styles.css`) are two copies with the same values. Change both.
+- EcoPrompt's own look, not DebateIt's: no cream paper, ruled lines, hand-drawn underlines or full stop after the name. What makes it ours: leaf corners (`--eco-r-card`, `--eco-r-btn`: round top-left and bottom-right, like the logo), prompt text in the monospace cut of Recursive, the trim bar (`.eco-trim`: solid = kept, hatched = cut), and one dark readout panel for live watts. Amber (`--eco-spark`, `--eco-cut`) is only for power and cut words.
+- `recursive.woff2` is a subset of Recursive (basic Latin, weights 400 to 900, monospace axis kept). `--eco-mono` always goes with `font-variation-settings: "MONO" 1`.
+- Fonts are bundled. Never load fonts, icons or scripts from the internet. No looping animations: this is a power-saving app.
+- Inline marks use an SVG mask; every mask ID on a page must be unique.
+
 ## Desktop app (`desktop/`)
 
 **The extension's MVP scope rules above do NOT apply to `desktop/`.** It is a separate product (Tauri 2, Mac + Windows) in its own folder. Never modify `extension/` from desktop work.
@@ -92,6 +103,7 @@ CI=true npm run tauri build -- --target universal-apple-darwin   # Mac .dmg (CI=
 | Path | Role |
 |---|---|
 | `desktop/src/` | Plain HTML/CSS/JS, no framework or bundler. `engine.js` is the single optimizer interface (`engine: 'rules'` today; the seam for a future `'local-llm'`) |
+| `desktop/src/footprint.js` | Everyday comparisons (LED bulbs, gallons, drops) for live power and for what each optimize saved, in the app and the widget. Its water figure must match the vendored optimizer (tested) |
 | `desktop/src/vendor/optimizer/` | **Vendored copy** of `extension/lib/{prompt-rules-db,token-counter,prompt-optimizer,prompt-generator}.js`. Never edit by hand |
 | `desktop/src-tauri/src/energy_model.rs` | **Every energy constant and the formulas.** Estimate only; `SAMPLE_INTERVAL_S` (30) must match the extension's `REPORT_PERIOD_MS`. Laptop defaults (5 W idle, 32 W max) are calibrated on one MacBook; method, data and limits in `desktop/docs/ENERGY-CALIBRATION.md`, re-runnable with `desktop/scripts/calibrate-energy.sh` |
 | `desktop/src-tauri/src/ai_apps.rs` | Process name to group table (exact match on normalized name; Mac helper processes roll up) |
@@ -100,7 +112,7 @@ CI=true npm run tauri build -- --target universal-apple-darwin   # Mac .dmg (CI=
 | `desktop/src-tauri/src/quick.rs` | Quick-optimize decisions, Undo slot, and the only builders of log text derived from the clipboard |
 | `desktop/src-tauri/src/widget/` | Floating widget: `mod.rs` (state, poller thread, geometry + tests, commands), `mac.rs` (Accessibility API), `win.rs` (UI Automation; compile-checked only, untested on a real Windows machine). Front end: `src/widget.html/js/css`. Test hook: `ECOPROMPT_WIDGET_RECT="x,y,w,h"` fakes a focused field (add `ECOPROMPT_WIDGET_AUTOOPEN=1` to open the panel) |
 | `desktop/src-tauri/src/panel.rs` | Menu bar / tray optimizer panel: one window created at startup, tray left-click toggles it under/beside the icon (geometry in physical px, unit tested), second global shortcut, records the frontmost app PID before showing, Insert via `widget::insert_into` |
-| `desktop/src-tauri/src/telemetry.rs` | Opt-in anonymous token counts: event builder, disk queue (cap 500), retry (on Insert, or every 15 min), local running totals, consent. Sends nothing unless `settings.share_token_counts == Some(true)` |
+| `desktop/src-tauri/src/telemetry.rs` | Opt-in anonymous token counts: event builder, disk queue (cap 500), retry (on the next counted event, or every 15 min), local running totals, consent. Asked once, by the `#share-ask` dialog in the main window on first open; its text must match the `Event` fields. Sending more, or more often, needs a higher `SHARE_QUESTION` in `settings.rs`, which asks everyone who said yes again. Sends nothing unless `settings.sharing() == Some(true)` |
 | `desktop/src-tauri/src/matrix.rs` | Dev-only widget trace (`ECOPROMPT_MATRIX=1`), roles/sizes/lengths only; see `desktop/docs/WIDGET-MATRIX.md` |
 | `desktop/src-tauri/src/lib.rs` | Tray, hotkey, toast window, commands, diagnostics. Mac behavior: closing the window hides it and the Dock icon STAYS by default (opt-in Settings checkbox `hide_dock_when_closed` makes it menu-bar only), macOS `Reopen` and the single-instance plugin bring the window back, first launch shows a welcome toast |
 
@@ -109,13 +121,13 @@ CI=true npm run tauri build -- --target universal-apple-darwin   # Mac .dmg (CI=
 **History and data.** `history.json` (ring of 2,880 entries `{ts, watts, site, apps}`, same shape as the extension plus `apps`) and `daily.json` (90 days, Wh per group, `{whTotal, bySite}`) live in the OS app data dir (Mac: `~/Library/Application Support/com.learntav.ecoprompt/`). Memory-buffered; flushed at most once a minute and on quit; atomic writes. Wh per sample is computed only by `energy_model::wh_for_sample`.
 
 **Rules that must not break**
-- The desktop app may send **anonymous token counts only, only after the user opts in, only on Insert** (floating widget or menu bar panel, never on Optimize, Copy or the quick-optimize hotkey). Nothing is queued or sent until the user chooses Share. The event carries numbers and short labels (random anonymous ID, date, token and character counts, level, platform, source, insert outcome, app version). **Never** prompt or clipboard text, app names, window titles or URLs. Rust owns the queue and sending (`src-tauri/src/telemetry.rs`); `src/telemetry.js` passes only counts and an opaque dedupe hash. The only other request is the user-clicked "Check for updates" (GET of `latest.json`, plus the update bundle if the user clicks Install), or the opt-in weekly check (GET of `latest.json` only).
+- The desktop app may send **anonymous token counts only, only after the user opts in, only on Optimize in the main window or on Insert** (floating widget or menu bar panel). Never on Optimize in the widget or panel, on Copy, or on the quick-optimize hotkey. The same prompt counts once per app run. Main-window events go out as action `optimize`, source `unknown`, because the server's fixed list has no `app`. Nothing is queued or sent until the user chooses Share. The event carries numbers and short labels (random anonymous ID, date, token and character counts, level, platform, source, insert outcome, app version). **Never** prompt or clipboard text, app names, window titles or URLs. Rust owns the queue and sending (`src-tauri/src/telemetry.rs`); `src/telemetry.js` passes only counts and an opaque dedupe hash. The only other request is the user-clicked "Check for updates" (GET of `latest.json`, plus the update bundle if the user clicks Install), or the opt-in weekly check (GET of `latest.json` only).
 - Never log prompt or clipboard text (lengths and counts only). `desktop/test/log-privacy.test.mjs` and `quick::tests` enforce it.
 - Quick optimize (the hotkey) stays clipboard-only: it never simulates keystrokes and needs no permission. The separate floating widget (`src-tauri/src/widget/`) is the one feature that uses the Mac Accessibility permission (find the focused text box, send Cmd+V). It is a setting, never prompts by itself, never shows on password fields, never logs text from other apps (lengths only), and reads a field's contents only when the user opens the widget.
 - Energy figures are estimates and must be labelled as such in the UI.
 
 **Debugging:** `desktop/docs/DEBUGGING.md`. Hidden debug panel: Cmd/Ctrl+Shift+D.
 
-**Release flow.** `npm run version:set -- X.Y.Z` (package.json is the version source), commit, then `git tag desktop-vX.Y.Z && git push origin desktop-vX.Y.Z`. `.github/workflows/desktop-release.yml` builds the Mac universal `.dmg` and Windows NSIS `-setup.exe` (no `.msi`: WiX rejects hyphenated versions like `0.3.0-beta`), the Linux `.AppImage` + `.deb`, creates a draft GitHub Release with `SHA256SUMS.txt`, checks the assets, then **publishes** it automatically (a hyphenated version is published as a prerelease). Builds are unsigned (`desktop/docs/INSTALL-UNSIGNED.md`). The download buttons on learntav.com are live (`COMING_SOON` is `false` in `Website/assets/js/ecoprompt-download.js`, a separate repo, `arithapar78/learntav`) and always offer the newest published `desktop-v*` release, so a release needs no website change.
+**Release flow.** `npm run version:set -- X.Y.Z` (package.json is the version source), commit, then `git tag desktop-vX.Y.Z && git push origin desktop-vX.Y.Z`. `.github/workflows/desktop-release.yml` builds the Mac universal `.dmg` and Windows NSIS `-setup.exe` (no `.msi`: WiX rejects hyphenated versions like `0.3.0-beta`), the Linux `.AppImage` + `.deb`, creates a draft GitHub Release with `SHA256SUMS.txt`, opens and checks every package (`desktop/scripts/verify-release.mjs`: version inside, checksums, update signatures, `latest.json`), then **publishes** it automatically (a hyphenated version is published as a prerelease). Builds are unsigned (`desktop/docs/INSTALL-UNSIGNED.md`). The download buttons on learntav.com are live (`COMING_SOON` is `false` in `Website/assets/js/ecoprompt-download.js`, a separate repo, `arithapar78/learntav`) and always offer the newest published `desktop-v*` release, so a release needs no website change.
 
 **Repo note.** This repo is now `arithapar78/ecoprompt` on GitHub (the old `power-tracker-v3` name redirects).

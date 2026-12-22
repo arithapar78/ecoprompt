@@ -2,7 +2,8 @@
 # Trigger: push a tag like desktop-v0.1.0 (must equal the version in desktop/package.json).
 # Result: a universal Mac .dmg, a Windows NSIS -setup.exe, a Linux .AppImage and
 # .deb, and SHA256SUMS.txt, attached to a GitHub Release. The release is created as a draft, and the final job
-# publishes it only after every build succeeded and the assets pass basic checks.
+# publishes it only after every build succeeded and desktop/scripts/verify-release.mjs has
+# opened every package and found the right version, checksums and update signatures.
 # A version with a hyphen (desktop-v0.2.0-beta) is published as a prerelease, which the
 # learntav.com download page ignores.
 # Builds are UNSIGNED unless the signing secrets exist (see desktop/docs/SIGNING.md and
@@ -57,7 +58,7 @@ jobs:
           cat > body.md <<'NOTES'
           EcoPrompt Desktop optimizes prompts anywhere and estimates your computer's energy use. Your prompts are processed on your device.
 
-          **Privacy.** The app sends anonymous token counts only after you opt in, and only when you press Insert. It never sends your text, the apps you use, or the sites you visit. Update checks only download a small version file (latest.json), plus the update itself if you click Install. Energy and token figures are estimates.
+          **Privacy.** The app sends anonymous token counts only after you opt in, and only when you optimize a prompt in the main window or press Insert in the widget or menu bar panel. If you said yes in 0.3.3 or earlier, the app asks you again. It never sends your text, the apps you use, or the sites you visit. Update checks only download a small version file (latest.json), plus the update itself if you click Install. Energy and token figures are estimates.
 
           **Unsigned builds.** If this release is not code-signed, macOS and Windows show a warning the first time you open the app. That is expected. Follow the steps in [INSTALL-UNSIGNED.md](https://github.com/${{ github.repository }}/blob/main/desktop/docs/INSTALL-UNSIGNED.md).
 
@@ -215,6 +216,29 @@ jobs:
     needs: [create-release, checksums]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # Update files exist only when the updater key secret is set. Without them existing users
+      # could not update, so the check fails and the release stays a draft.
+      - name: Open and check every package
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RID: ${{ needs.create-release.outputs.release_id }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update && sudo apt-get install -y 7zip
+          mkdir "$RUNNER_TEMP/assets"
+          gh api "repos/$REPO/releases/$RID/assets" --paginate --jq '.[] | "\(.id) \(.name)"' > "$RUNNER_TEMP/list.txt"
+          while read -r id name; do
+            gh api -H "Accept: application/octet-stream" "repos/$REPO/releases/assets/$id" > "$RUNNER_TEMP/assets/$name"
+          done < "$RUNNER_TEMP/list.txt"
+          node desktop/scripts/verify-release.mjs "$RUNNER_TEMP/assets" "$RUNNER_TEMP/list.txt" "${GITHUB_REF_NAME#desktop-v}"
+
       - name: Check assets, then publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

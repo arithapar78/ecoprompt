@@ -1,7 +1,8 @@
 // Floating widget window: collapsed orb next to a text box, expandable mini optimizer.
 // Rust owns positioning, focus tracking and pasting; this file is only UI + the optimizer.
 import { optimize } from './engine.js';
-import { recordInsert } from './telemetry.js';
+import { recordUse } from './telemetry.js';
+import { showSavings } from './footprint.js';
 
 const $ = (id) => document.getElementById(id);
 const tauri = window.__TAURI__;
@@ -20,7 +21,9 @@ let replaceMode = false;   // the text box already had text: Insert overwrites i
 let optimized = '';
 let inputAtOptimize = '';
 let tokTimer = null;
+let tooLong = false;       // the text box held more than the widget will load
 
+const TOO_LONG = 'That text box is too long to load (over 20,000 characters). Paste the part you want to shorten.';
 const say = (t, err = false) => { const m = $('w-msg'); m.textContent = t; m.classList.toggle('error', err); };
 
 function setOpen(open) {
@@ -40,6 +43,7 @@ $('w-close').addEventListener('click', () => invoke(CLOSE_CMD));
 
 listen('widget-open', (e) => {
   const text = e.payload.text || '';
+  tooLong = !!e.payload.tooLong;
   replaceMode = text.trim().length > 0;
   setOpen(true);
   $('w-input').value = text;
@@ -48,7 +52,8 @@ listen('widget-open', (e) => {
   const ta = $('w-input');
   ta.focus();
   ta.setSelectionRange(ta.value.length, ta.value.length);
-  if (replaceMode) say('Loaded what is in the text box. Insert will replace it.');
+  if (tooLong) say(TOO_LONG, true);
+  else if (replaceMode) say('Loaded what is in the text box. Insert will replace it.');
 });
 listen('widget-close', () => setOpen(false));
 
@@ -70,6 +75,8 @@ async function onOptimize() {
     $('w-stat').textContent = s.tokensSaved > 0
       ? `−${s.tokensSaved} tokens · ${s.percentReduction}% shorter`
       : 'Already lean';
+    $('w-trim').style.setProperty('--kept', `${100 - s.percentReduction}%`);
+    showSavings($('w-saved'), s);
     $('w-result').hidden = false;
     say('');
     $('w-insert').focus();
@@ -86,7 +93,7 @@ async function onInsert() {
     const how = await invoke(INSERT_CMD, { text: optimized, replace: replaceMode });
     if (TRAY) say(how === 'inserted' ? 'Inserted.' : 'Copied. Paste where you want it.');
     // Counts only, and only sent if the user opted in (Rust decides).
-    recordInsert({ original: inputAtOptimize.trim(), optimized, source: TRAY ? 'menubar' : 'widget', outcome: how });
+    recordUse({ original: inputAtOptimize.trim(), optimized, source: TRAY ? 'menubar' : 'widget', outcome: how });
   } catch (err) {
     say(String(err), true);
     $('w-insert').disabled = false;
@@ -95,6 +102,21 @@ async function onInsert() {
   $('w-insert').disabled = false;
 }
 
+// Pull in what was in the text box when the widget opened, then optimize it in one step.
+$('w-grab').addEventListener('click', async () => {
+  let text = '';
+  try { text = await invoke('widget_field_text'); } catch (_) { /* handled below */ }
+  if (!text.trim()) {
+    say(tooLong ? TOO_LONG : 'Couldn’t read this app’s text box. Paste your prompt above and click Optimize.', true);
+    $('w-input').focus();
+    return;
+  }
+  replaceMode = true;
+  $('w-input').value = text;
+  $('w-tok').textContent = countTokens(text);
+  resetResult();
+  await onOptimize();
+});
 $('w-opt').addEventListener('click', onOptimize);
 $('w-insert').addEventListener('click', onInsert);
 $('w-copy').addEventListener('click', async () => {

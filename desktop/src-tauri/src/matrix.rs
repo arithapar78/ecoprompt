@@ -63,9 +63,26 @@ pub fn scrub_reason(why: &str) -> String {
     }
 }
 
+/// The same reason without the app's name, for the normal app log, which must never name
+/// the apps the user has open.
+pub fn log_reason(why: &str) -> String {
+    let s = scrub_reason(why);
+    match s.split_once(": ") {
+        Some((_, rest)) => rest.to_string(),
+        None => s,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn log_reason_has_no_app_name_or_label() {
+        assert_eq!(log_reason("Claude: focused element is AXWebArea"), "focused element is AXWebArea");
+        assert_eq!(log_reason(r#"Notes: role=AXTextArea subrole= desc="Message Jo" size=None -> no position/size"#), "role=AXTextArea subrole= size=None -> no position/size");
+        assert_eq!(log_reason("unsupported platform"), "unsupported platform");
+    }
 
     #[test]
     fn scrub_removes_description_keeps_roles_and_size() {

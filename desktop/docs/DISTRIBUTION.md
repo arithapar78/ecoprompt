@@ -136,7 +136,7 @@ Source URLs and dates are given per row. "Direct" means learntav.com / GitHub Re
 - iOS App Store (future): at least one screenshot for the iPhone with Dynamic Island size (1179x2556 or 1206x2622 portrait, or larger sizes), up to 10; no alpha. Same source.
 - Google Play (future): at least 2 screenshots across device types, phones 2 to 8, each side 320 to 3840 px, 9:16 or 16:9, PNG/JPEG, no alpha, long side not over 2.3x the short side; tablets/Chromebooks at least 4 if targeted. Source: https://support.google.com/googleplay/android-developer/answer/9866151 (2026-12-01).
 
-Every store also needs: a privacy policy URL (the privacy statement: anonymous token counts only after opt-in, only on Insert, never text, apps or sites; update checks only fetch latest.json), a support URL and the exact publisher name.
+Every store also needs: a privacy policy URL (the privacy statement: anonymous token counts only after opt-in, only on Optimize in the main window or Insert, never text, apps or sites; update checks only fetch latest.json), a support URL and the exact publisher name.
 
 ## What was not verified
 

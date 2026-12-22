@@ -255,6 +255,55 @@ check(badEntries.length === 0, 'no standalone negation on REMOVAL_WORDS',
 
 console.log('');
 
+// ── "the" is always removed from prose ───────────────────────────────────────
+// Including prose inside table cells and brackets. Code, URLs and quotes keep it.
+
+for (const [input, want] of [
+  ['Fix the bug in the parser', 'Fix bug in parser'],
+  ['Check THE report. The end matters', 'Check report. End matters'],
+  ['| Step | Pass |\n|---|---|\n| Click the button | The box holds the prompt |',
+    '| Step | Pass |\n|---|---|\n| Click button | Box holds prompt |'],
+  ['Summarize [the main points] first', 'Summarize [main points] first'],
+  ['Run `the command` at https://example.com/the/page', 'Run `the command` at https://example.com/the/page'],
+  ['Translate "the big idea" into Spanish', 'Translate "the big idea" into Spanish'],
+  ['Do not delete the tests except the old ones', 'Do not delete tests except old ones'],
+  ['Compare theme and other bathe options', 'Compare theme other bathe options'],
+]) {
+  const got = optimizePrompt(input);
+  check(got === want, `"the" removed: ${JSON.stringify(input.slice(0, 40))}`, `got: ${JSON.stringify(got)}`);
+}
+
+// ── Protected text inside protected text comes back whole ────────────────────
+// A number in a quote, strings in JSON, code in a table: these used to come out as "§P0§".
+
+for (const kept of [
+  '"wait 5 minutes"',
+  '{"name": "Sam Lee", "age": 12}',
+  '["a", "b", 3]',
+  '{"site": "https://example.com/the/page?v=2", "tags": ["x", "y 10 MB"]}',
+  '| Load `extension/` | wait 5 minutes |',
+  '```json\n{"a": "b 1"}\n```',
+]) {
+  const got = optimizePrompt(`Explain this:\n${kept}\nto my teacher`);
+  check(got.includes(kept) && !got.includes('§'), `comes back whole: ${JSON.stringify(kept)}`, `got: ${JSON.stringify(got)}`);
+}
+
+// ── Words that carry meaning stay; a thank-you goes only as a whole sentence ─
+
+for (const [input, want] of [
+  ['Should I learn Python or Java?', 'Should learn Python or Java?'],
+  ['Write it like a pirate', 'Write like pirate'],
+  ['We basically want to see the museums', 'Want to see museums'],
+  ['Email to my teacher about the science project', 'Email to teacher about science project'],
+  ['write a short thank you note to the coach', 'Write short thank you note to coach'],
+  ['Look at the chart. Thank you so much in advance!', 'Look at chart.'],
+  ['Fix this. Thanks a lot!', 'Fix this.'],
+  ['Thanks, now fix the login page', 'Fix login page'],
+]) {
+  const got = optimizePrompt(input);
+  check(got === want, `meaning kept: ${JSON.stringify(input.slice(0, 40))}`, `got: ${JSON.stringify(got)}`);
+}
+
 // ── Analytics events use the same counter as the popup ───────────────────────
 // Loads token-counter.js + analytics-tracker.js the way popup.html does, with stubbed
 // chrome.storage / fetch, and checks the event's numbers equal getTokenStats().
@@ -271,6 +320,7 @@ async function analyticsChecks() {
       storage: { local: {
         get: async (k) => ({ [k]: store[k] }),
         set: async (o) => { Object.assign(store, o); },
+        remove: async (k) => { delete store[k]; },
       } },
     },
   };
@@ -279,7 +329,22 @@ async function analyticsChecks() {
   for (const f of ['token-counter.js', 'analytics-tracker.js']) {
     vm.runInContext(fs.readFileSync(path.join(LIB, f), 'utf8'), sb, { filename: f });
   }
+  // Opt-in: no choice, the old auto-enabled key, and "off" must all send nothing.
+  const track = () => sb.window.ecoTrackPromptOptimization({ originalPrompt: 'please help me', optimizedPrompt: 'help me' });
+  await track();
+  check(sent.length === 0, 'analytics: nothing is sent before the user chooses');
   store.ecoPromptAnalyticsConsent = true;
+  await track();
+  check(sent.length === 0, 'analytics: the old auto-enabled setting does not count as consent');
+  await sb.window.ecoSetShareConsent(false);
+  await track();
+  check(sent.length === 0, 'analytics: nothing is sent when sharing is off');
+  await sb.window.ecoSetShareConsent(true);
+  await track();
+  check(sent.length === 1, 'analytics: sent once after the user turns sharing on');
+  check(!JSON.stringify(sent).includes('help me'), 'analytics: event contains no prompt text');
+  check(!/ecoPrompt(AnalyticsConsent|ShareCounts)/.test(
+    fs.readFileSync(path.join(LIB, '..', 'popup', 'popup.js'), 'utf8')), 'analytics: popup never sets consent by itself');
   const stats = vm.runInContext('getTokenStats', sb);
   const cases = {
     empty: ['', ''],

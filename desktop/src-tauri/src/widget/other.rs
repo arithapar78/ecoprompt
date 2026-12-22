@@ -4,11 +4,17 @@ use super::Field;
 pub const PHYSICAL: bool = true;
 pub fn trusted() -> bool { false }
 pub fn request_permission() {}
+pub fn open_settings() {}
+pub fn clear_stale_permission(_bundle_id: &str) {}
+pub fn trusted_everywhere() -> bool { trusted() }
+pub fn os_version() -> String { String::new() }
+pub fn write_field(_pid: i32, _text: &str, _replace: bool) -> bool { false }
 pub fn app_name(_pid: i32) -> Option<String> { None }
 
 pub fn front_pid() -> Option<i32> { None }
 pub fn focused_field(_pid: i32) -> Option<Field> { None }
 pub fn field_text(_pid: i32) -> Option<String> { None }
+pub fn forget_field() {}
 pub fn activate(_pid: i32) -> bool { false }
 pub fn send_paste(_replace: bool) -> bool { false }
 

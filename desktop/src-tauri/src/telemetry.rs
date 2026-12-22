@@ -1,12 +1,12 @@
-//! Opt-in anonymous token-savings counts, sent only when the user clicks Insert on an
-//! optimized result (floating widget or menu bar panel).
+//! Opt-in anonymous token-savings counts, sent only when the user clicks Optimize in the main
+//! window, or Insert on an optimized result (floating widget or menu bar panel).
 //!
 //! What is sent: a random anonymous ID, timestamps, token and character COUNTS, the
 //! optimization level, platform, source, action, outcome and app version. Never prompt or
 //! clipboard text, app names, window titles or URLs: `Event` has no field that could hold
 //! them, and the command takes numbers only.
 //!
-//! Off until the user chooses (`settings.share_token_counts`). While off, nothing is queued
+//! Off until the user chooses (`settings.sharing()`). While off, nothing is queued
 //! and no request is made. Events are queued on disk (atomic writes) so they survive
 //! restarts and offline use, capped at 500; the server de-duplicates by `eventId`, so a
 //! retry after a lost response never double counts.
@@ -27,7 +27,6 @@ const SEEN_CAP: usize = 200;
 const BATCH: usize = 50;
 const TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_TOKENS: u64 = 99_999;
-static ASKED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -48,7 +47,9 @@ pub struct Event {
     pub platform: String,
     pub source: String,
     pub action: String,
-    pub insert_outcome: String,
+    /// Only on an Insert: the server rejects it with action "optimize".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insert_outcome: Option<String>,
     pub app_version: String,
     /// Token counter used for the counts: 2 = ceil(chars / 4), same as the extension.
     /// Events queued by older builds lack it and used the same formula, so they read as 2.
@@ -59,7 +60,7 @@ pub struct Event {
 pub const COUNTER_VERSION: u32 = 2;
 fn counter_version_default() -> u32 { COUNTER_VERSION }
 
-/// What the webview reports after an Insert: numbers and two short labels, nothing else.
+/// What the webview reports after an Insert, or an Optimize in the main window: numbers and two short labels, nothing else.
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct InsertInput {
@@ -67,9 +68,9 @@ pub struct InsertInput {
     pub optimized_tokens: u64,
     pub original_chars: u64,
     pub optimized_chars: u64,
-    /// "widget" or "menubar".
+    /// "app" (main window), "widget" or "menubar".
     pub source: String,
-    /// "inserted" or "copied".
+    /// "optimized" for "app"; "inserted" or "copied" for the others.
     pub outcome: String,
     /// Opaque hash of (original, optimized) made in the webview, to count the same
     /// optimized text once. Kept in memory only, never sent.
@@ -129,12 +130,14 @@ pub fn build_event(
     now: chrono::DateTime<chrono::Utc>,
     app_version: &str,
 ) -> Result<Event, String> {
-    if !matches!(i.source.as_str(), "widget" | "menubar") {
-        return Err("bad source".into());
-    }
-    if !matches!(i.outcome.as_str(), "inserted" | "copied") {
-        return Err("bad outcome".into());
-    }
+    // The server accepts a fixed list of sources that has no "app", and drops events with any
+    // other label. "unknown" is on it; action "optimize" from a desktop platform is what marks
+    // these as coming from the main window.
+    let (source, action, insert_outcome) = match (i.source.as_str(), i.outcome.as_str()) {
+        ("app", "optimized") => ("unknown", "optimize", None),
+        ("widget" | "menubar", "inserted" | "copied") => (i.source.as_str(), "insert", Some(i.outcome.clone())),
+        _ => return Err("bad source or outcome".into()),
+    };
     if i.original_tokens > MAX_TOKENS || i.optimized_tokens > MAX_TOKENS || i.original_tokens == 0 {
         return Err("token count out of range".into());
     }
@@ -156,9 +159,9 @@ pub fn build_event(
         characters_saved: i.original_chars.saturating_sub(i.optimized_chars),
         optimization_mode: "balanced".into(),
         platform: platform().into(),
-        source: i.source.clone(),
-        action: "insert".into(),
-        insert_outcome: i.outcome.clone(),
+        source: source.into(),
+        action: action.into(),
+        insert_outcome,
         app_version: app_version.chars().take(32).collect(),
         counter_version: COUNTER_VERSION,
     })
@@ -245,12 +248,10 @@ pub struct Status {
 #[serde(rename_all = "camelCase")]
 pub struct Recorded {
     counted: bool,
-    /// The webview should now show the Share / No thanks card.
-    ask_consent: bool,
 }
 
 fn consent(app: &AppHandle) -> Option<bool> {
-    settings::load(&crate::settings_path(app)).share_token_counts
+    settings::load(&crate::settings_path(app)).sharing()
 }
 
 #[tauri::command]
@@ -266,7 +267,7 @@ pub fn telemetry_status(app: AppHandle) -> Status {
     }
 }
 
-/// Called by the webview after each Insert result. Always updates the local totals (once
+/// Called by the webview after each Insert result and each Optimize in the main window. Always updates the local totals (once
 /// per distinct optimized text). Queues and sends only when the user opted in.
 #[tauri::command]
 pub fn telemetry_record(app: AppHandle, input: InsertInput) -> Result<Recorded, String> {
@@ -304,19 +305,14 @@ pub fn telemetry_record(app: AppHandle, input: InsertInput) -> Result<Recorded, 
     if queued {
         spawn_flush(app.clone());
     }
-    // Ask once per app run, and only until the user has chosen.
-    let ask = counted && share.is_none() && !ASKED.swap(true, std::sync::atomic::Ordering::SeqCst);
-    if ask {
-        crate::consent_card(&app);
-    }
-    Ok(Recorded { counted, ask_consent: ask })
+    Ok(Recorded { counted })
 }
 
 #[tauri::command]
 pub fn telemetry_set_consent(app: AppHandle, share: bool) -> Result<(), String> {
     let path = crate::settings_path(&app);
     let mut s = settings::load(&path);
-    s.share_token_counts = Some(share);
+    s.set_sharing(share);
     settings::save(&path, &s).map_err(|e| format!("Couldn't save settings: {e}"))?;
     if !share {
         let t = app.state::<Telemetry>();
@@ -325,7 +321,6 @@ pub fn telemetry_set_consent(app: AppHandle, share: bool) -> Result<(), String> 
         t.save(&g);
     }
     log::info!("telemetry: sharing turned {}", if share { "on" } else { "off" });
-    crate::hide_toast(&app);
     if share {
         spawn_flush(app);
     }
@@ -538,8 +533,24 @@ mod tests {
         assert_eq!((e.tokens_saved, e.reduction_percent, e.characters_saved), (40, 40.0, 160));
         assert_eq!((e.date.as_str(), e.month.as_str()), ("2026-12-01", "2026-12"));
         assert_eq!(e.timestamp, "2026-12-01T08:30:05.000Z");
-        assert_eq!((e.action.as_str(), e.insert_outcome.as_str(), e.source.as_str()), ("insert", "inserted", "menubar"));
+        assert_eq!((e.action.as_str(), e.insert_outcome.as_deref(), e.source.as_str()), ("insert", Some("inserted"), "menubar"));
         assert_eq!(e.optimization_mode, "balanced");
+    }
+
+    #[test]
+    fn main_window_optimize_uses_labels_the_server_accepts() {
+        let mut i = input();
+        i.source = "app".into();
+        i.outcome = "optimized".into();
+        let v = serde_json::to_value(build_event(&i, "a", "e".into(), now(), "v").unwrap()).unwrap();
+        assert_eq!((v["action"].as_str(), v["source"].as_str()), (Some("optimize"), Some("unknown")));
+        assert!(v.get("insertOutcome").is_none(), "the server rejects insertOutcome on an optimize");
+        // Labels cannot be mixed.
+        i.outcome = "inserted".into();
+        assert!(build_event(&i, "a", "e".into(), now(), "v").is_err());
+        let mut i = input();
+        i.outcome = "optimized".into();
+        assert!(build_event(&i, "a", "e".into(), now(), "v").is_err());
     }
 
     #[test]

@@ -25,7 +25,7 @@ npm run tauri dev        # first run compiles ~345 crates (about 1 min)
 ## Icons
 
 ```sh
-npm run tauri icon ../extension/assets/logo.png
+npm run tauri icon -- ../design/logo/app-icon.svg   # then discard the ios/ and android/ folders
 ```
 
 Windows builds run through GitHub Actions (added in Phase 4).
@@ -41,10 +41,11 @@ node ../extension/test/optimizer-test.js   # extension's own tests (run from rep
 ## Tray and quick optimize
 
 - Runs from the menu bar / tray. Closing the window hides it; Quit is in the tray menu. On Mac the Dock icon stays by default so the app is always reachable (Settings can hide it).
+- Light or dark: the sun and moon button at the top right of the window switches the whole app (window, widget, menu bar panel, toast). Until it is used, and again when "Match my computer's light or dark mode" is ticked in Settings, the app follows the computer.
 - Default shortcut `Cmd+Shift+E` (Mac) / `Ctrl+Shift+E` (Windows); change it under Settings in the main window. Stored in `settings.json` in the app config dir.
 - Flow: Rust reads the clipboard, asks the (hidden) webview to run the rules optimizer, writes the result back, shows a toast with Undo (30 s). Clipboard only: no keystroke simulation, so no Accessibility permission.
 - Logs: `~/Library/Logs/com.learntav.ecoprompt/`. `ECOPROMPT_DEBUG=1` for debug level. Prompt text is never logged.
-- Rust tests: `cd src-tauri && cargo test`. Tray icon source: `node scripts/make-tray-icon.mjs`.
+- Rust tests: `cd src-tauri && cargo test`. Tray icon source: `../design/logo/mark.svg` at 44 px (black on transparent).
 
 ## Menu bar panel and widget
 
@@ -55,7 +56,7 @@ node ../extension/test/optimizer-test.js   # extension's own tests (run from rep
 ## Privacy: what the desktop app sends
 
 - Your prompts and clipboard never leave your computer.
-- **Opt-in anonymous token counts.** After your first Insert the app asks once (Share / No thanks). Only if you choose Share, each Insert on an optimized prompt sends numbers: random anonymous ID, date, tokens and characters before and after, level, platform, source (widget or menu bar), whether it was inserted or copied, app version. Never text, app names, window titles or URLs. Turn it off, or reset the anonymous ID, in Settings.
+- **Opt-in anonymous token counts.** The first time the main window opens, the app asks once (Yes, share counts / No thanks). People who said yes in 0.3.3 or earlier are asked again, because the main window now counts too; until they answer, nothing is sent. Only if you say yes, each Optimize in the main window, and each Insert from the widget or menu bar panel, sends numbers: random anonymous ID, date and time, tokens and characters before and after, level, platform, source (main window, widget or menu bar), whether it was inserted or copied, app version. Never text, app names, window titles or URLs. Turn it off, or reset the anonymous ID, in Settings.
 - Update checks: only when you click Check for updates (or, if you opt in, once a week): one GET of `latest.json` from GitHub.
 - Policy: https://learntav.com/ai-tools/power-tracker/privacy.html#desktop
 

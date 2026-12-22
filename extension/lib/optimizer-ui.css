@@ -44,17 +44,20 @@
 .eco-opt-card {
   background: var(--eco-surface);
   border: 1px solid var(--eco-border);
-  border-radius: var(--eco-radius, 12px);
-  padding: var(--eco-pad, 14px);
+  border-radius: var(--eco-r-card);
+  box-shadow: var(--eco-shadow);
+  padding: 16px;
 }
 
 .eco-opt-label {
   display: block;
-  font-size: var(--eco-fs-label, 11px);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--eco-text-2);
   margin-bottom: 8px;
+  font-family: var(--eco-mono); font-variation-settings: "MONO" 1;
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--eco-text-3);
+  font-weight: 500;
 }
 
 /* ── Input ──────────────────────────────────────────────────────────────── */
@@ -64,21 +67,23 @@
   box-sizing: border-box;
   resize: vertical;
   min-height: 120px;
-  padding: 10px;
-  border-radius: var(--eco-radius-sm, 8px);
   border: 1px solid var(--eco-border);
   background: var(--eco-surface-2);
   color: var(--eco-text-1);
   font: inherit;
+  font-family: var(--eco-mono); font-variation-settings: "MONO" 1;
   line-height: 1.5;
+  border-radius: var(--eco-r-field);
+  padding: 12px;
+  font-size: 14px;
 }
 
 .eco-opt--page .eco-opt-textarea { min-height: 220px; }
 
 .eco-opt-textarea:focus {
-  outline: 2px solid var(--eco-accent-ring);
   outline-offset: 1px;
   border-color: var(--eco-accent);
+  outline: 2px solid var(--eco-accent);
 }
 
 .eco-opt-textarea::placeholder { color: var(--eco-text-3); }
@@ -102,18 +107,19 @@
 
 .eco-opt-btn {
   width: 100%;
-  padding: 10px 14px;
   border: 0;
-  border-radius: var(--eco-radius-sm, 8px);
   background: var(--eco-accent);
   color: var(--eco-accent-ink);
   font: inherit;
-  font-weight: 600;
   cursor: pointer;
-  transition: filter 0.15s ease, opacity 0.15s ease;
+  border-radius: var(--eco-r-btn);
+  font-weight: 700;
+  font-size: 14px;
+  padding: 12px 20px;
+  transition: background-color .18s, box-shadow .18s, transform .18s;
 }
 
-.eco-opt-btn:hover:not(:disabled) { filter: brightness(1.08); }
+.eco-opt-btn:hover:not(:disabled) { filter: none; background: var(--eco-accent-strong); transform: translateY(-1px); }
 
 .eco-opt-btn:focus-visible {
   outline: 2px solid var(--eco-accent-ring);
@@ -132,14 +138,16 @@
 }
 
 .eco-opt-copy {
-  padding: 4px 10px;
-  border-radius: var(--eco-radius-sm, 8px);
   border: 1px solid var(--eco-border);
-  background: var(--eco-surface-2);
-  color: var(--eco-text-1);
   font: inherit;
   font-size: var(--eco-fs-label, 11px);
   cursor: pointer;
+  border-radius: var(--eco-r-btn);
+  background: transparent;
+  color: var(--eco-accent);
+  font-weight: 700;
+  padding: 5px 14px;
+  border-color: color-mix(in srgb, var(--eco-accent) 45%, transparent);
 }
 
 .eco-opt-copy:hover { border-color: var(--eco-accent); }
@@ -152,9 +160,8 @@
 /* ── Output ─────────────────────────────────────────────────────────────── */
 
 .eco-opt-output {
-  margin: 10px 0 14px;
+  margin: 10px 0;
   padding: 10px;
-  border-radius: var(--eco-radius-sm, 8px);
   background: var(--eco-surface-2);
   border: 1px solid var(--eco-border);
   color: var(--eco-text-1);
@@ -163,7 +170,11 @@
   overflow-wrap: anywhere;
   max-height: 320px;
   overflow-y: auto;
+  border-radius: var(--eco-r-field);
+  font-size: 14px;
 }
+
+.eco-opt .eco-trim { margin-bottom: 14px; }
 
 /* ── Metrics ────────────────────────────────────────────────────────────── */
 
@@ -180,28 +191,33 @@
 
 .eco-opt-stat {
   background: var(--eco-surface-2);
-  border: 1px solid var(--eco-border);
-  border-radius: var(--eco-radius-sm, 8px);
   padding: 8px 10px;
   display: flex;
   flex-direction: column;
   gap: 3px;
+  border: 0;
+  border-radius: var(--eco-r-field);
 }
 
 .eco-opt-stat--wide { grid-column: 1 / -1; }
 
-.eco-opt-stat--accent { border-color: var(--eco-accent); }
+.eco-opt-stat--accent { border-color: var(--eco-accent); background: var(--eco-accent-soft); }
 
 .eco-opt-stat-label {
-  font-size: var(--eco-fs-label, 11px);
-  color: var(--eco-text-2);
+  font-family: var(--eco-mono); font-variation-settings: "MONO" 1;
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--eco-text-3);
+  font-weight: 500;
 }
 
 .eco-opt-stat-value {
-  font-size: 15px;
-  font-weight: 600;
   font-variant-numeric: tabular-nums;
   color: var(--eco-text-1);
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -.03em;
 }
 
 .eco-opt-stat--accent .eco-opt-stat-value { color: var(--eco-accent); }
@@ -237,3 +253,7 @@
   font-weight: 400;
   font-size: var(--eco-fs-label, 11px);
 }
+
+/* ── New look: states and pieces the old sheet did not have ── */
+.eco-opt-token-label { font-family: var(--eco-mono); font-variation-settings: "MONO" 1; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--eco-text-3); font-weight: 500; }
+.eco-opt-btn:active:not(:disabled) { transform: scale(.97); box-shadow: none; }

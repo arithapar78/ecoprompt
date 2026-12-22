@@ -1,8 +1,8 @@
 /* popup/popup.css
    EcoPrompt popup — design tokens + layout.
 
-   Theme mechanism: :root holds the dark palette (default); `body.light`
-   overrides the tokens. popup.js toggles that class — do not change it.
+   Theme mechanism: lib/theme.css holds the dark palette (default); `body.light`
+   overrides it. popup.js toggles that class — do not change it.
 
    NOTE: `body` must never carry a width/height transition. Animating popup
    width makes Chrome re-measure the popup as it opens, which reads as a jump.
@@ -10,64 +10,38 @@
 */
 
 /* ── Tokens ─────────────────────────────────────────────────────────────── */
+/* Colours live in lib/theme.css. These are this sheet's own names for them, declared on
+   `body` so they follow body.light. Never put a colour here. */
 
-:root {
-  /* Surface */
-  --bg:            #0f1512;
-  --surface:       #171e1a;
-  --surface-2:     #1e2723;
-  --border:        #27332c;
-  --border-strong: #33443a;
-
-  /* Text */
-  --text:          #e8efe9;
-  --text-dim:      #a3b3a7;
-  --text-faint:    #7c8c81;
-
-  /* Accent */
-  --accent:        #4ade80;
-  --accent-strong: #22c55e;
-  --accent-ink:    #05130a;
-  --accent-soft:   rgba(74, 222, 128, 0.12);
-  --accent-ring:   rgba(74, 222, 128, 0.35);
-
-  /* Spacing scale — 4px base */
-  --s1: 4px;
-  --s2: 8px;
-  --s3: 12px;
-  --s4: 16px;
-  --s5: 20px;
-  --s6: 24px;
-
-  /* Type */
+body {
+  --bg: var(--eco-bg);
+  --surface: var(--eco-surface);
+  --surface-2: var(--eco-surface-2);
+  --border: var(--eco-border);
+  --accent: var(--eco-accent);
+  --border-strong: var(--eco-text-3);
+  --text: var(--eco-text-1);
+  --text-dim: var(--eco-text-2);
+  --text-faint: var(--eco-text-3);
+  --accent-strong: var(--eco-accent-strong);
+  --accent-ink: var(--eco-accent-ink);
+  --accent-soft: var(--eco-accent-soft);
+  --accent-ring: var(--eco-accent-ring);
+  --radius: var(--eco-r-card);
+  --radius-sm: var(--eco-r-field);
+  --shadow: var(--eco-shadow);
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
   --fs-label: 11px;
-  --fs-body:  13px;
-  --fs-display: 42px;
+  --fs-body: 14px;
+  --fs-display: 64px;
 
-  /* Shape */
-  --radius:    12px;
-  --radius-sm: 8px;
-  --shadow:    0 1px 2px rgba(0, 0, 0, 0.28), 0 4px 14px rgba(0, 0, 0, 0.22);
-}
-
-body.light {
-  --bg:            #f6f8f6;
-  --surface:       #ffffff;
-  --surface-2:     #f0f4f1;
-  --border:        #dfe6e1;
-  --border-strong: #c8d4cc;
-
-  --text:          #12211a;
-  --text-dim:      #4d6157;   /* ≥ 4.5:1 on --surface */
-  --text-faint:    #62766b;
-
-  --accent:        #16a34a;
-  --accent-strong: #15803d;
-  --accent-ink:    #ffffff;
-  --accent-soft:   rgba(22, 163, 74, 0.10);
-  --accent-ring:   rgba(22, 163, 74, 0.30);
-
-  --shadow: 0 1px 2px rgba(16, 32, 24, 0.06), 0 4px 14px rgba(16, 32, 24, 0.07);
+  /* sizes used by lib/optimizer-ui.css */
+  --eco-radius: var(--eco-r-card);
+  --eco-radius-sm: var(--eco-r-field);
+  --eco-fs-label: 11px;
+  --eco-fs-body: 14px;
+  --eco-gap: 14px;
+  --eco-pad: 16px;
 }
 
 /* ── Base ───────────────────────────────────────────────────────────────── */
@@ -88,9 +62,7 @@ html {
 body {
   width: 460px;             /* popup.js steps this via WIDTHS; never transitioned */
   margin: 0;
-  background: var(--bg);
   color: var(--text);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
   font-size: var(--fs-body);
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
@@ -117,12 +89,10 @@ body {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: var(--s3);
   display: flex;
   flex-direction: column;
-  gap: var(--s3);
-  /* No `scrollbar-gutter: stable` here — it permanently reserves the scrollbar
-     strip, which reads as dead space on the right when content fits. */
+  padding: 16px;
+  gap: 14px;
 }
 
 /* ── Top bar ────────────────────────────────────────────────────────────── */
@@ -133,26 +103,22 @@ body {
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: var(--s3);
-  padding: var(--s2) var(--s3);
-  background: color-mix(in srgb, var(--bg) 88%, transparent);
   backdrop-filter: blur(10px);
-  border-bottom: 1px solid var(--border);
+  background: color-mix(in srgb, var(--eco-bg) 92%, transparent);
+  border-bottom: 1px solid var(--eco-border);
+  padding: 10px 12px;
+  gap: 8px;
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: var(--s2);
   min-width: 0;
+  flex: none;
+  gap: 6px;
 }
 
-.brand-mark {
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  flex: none;
-}
+
 
 .brand-name {
   font-size: var(--fs-body);
@@ -166,35 +132,35 @@ body {
 .segmented {
   display: flex;
   margin-left: auto;
-  padding: 2px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--eco-r-pill);
+  background: var(--eco-surface-2);
+  border: 0;
+  padding: 3px;
 }
 
 .seg {
   appearance: none;
   border: 0;
   background: transparent;
-  color: var(--text-dim);
   font: inherit;
-  font-size: var(--fs-label);
-  font-weight: 600;
   letter-spacing: 0.01em;
-  padding: 5px 12px;
-  border-radius: 999px;
+  border-radius: var(--eco-r-pill);
   cursor: pointer;
   white-space: nowrap;
-  transition: color 0.14s ease, background-color 0.14s ease;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 10px;
+  color: var(--eco-text-2);
+  transition: background-color .18s, color .18s;
 }
 
 .seg:hover:not(.seg--active) { color: var(--text); }
 
 .seg--active {
-  background: var(--surface);
-  color: var(--text);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
   cursor: default;
+  background: var(--eco-accent);
+  color: var(--eco-accent-ink);
+  box-shadow: none;
 }
 
 .seg:focus-visible {
@@ -207,16 +173,16 @@ body {
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: var(--s1);
+  gap: 0;
 }
 
 .ctrl-group {
   display: flex;
   align-items: center;
-  gap: 2px;
   padding-left: var(--s1);
   margin-left: var(--s1);
   border-left: 1px solid var(--border);
+  gap: 0;
 }
 
 .iconbtn {
@@ -224,24 +190,25 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-dim);
   cursor: pointer;
-  transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--eco-r-pill);
+  color: var(--eco-text-2);
+  transition: background-color .18s, transform .18s, border-color .18s;
 }
 
 .iconbtn:hover {
-  color: var(--text);
-  background: var(--surface-2);
-  border-color: var(--border);
+  background: var(--eco-surface);
+  border-color: var(--eco-border);
+  color: var(--eco-text-1);
+  transform: translateY(-1px);
 }
 
-.iconbtn:active { transform: translateY(0.5px); }
+.iconbtn:active { transform: scale(.94); }
 
 .iconbtn:focus-visible {
   outline: 2px solid var(--accent-ring);
@@ -259,56 +226,62 @@ body {
 }
 
 /* Theme toggle shows the icon for the mode you'd switch *to*. */
-.ico-sun  { display: none; }
+.ico-sun { display: none; }
 body.light .ico-moon { display: none; }
-body.light .ico-sun  { display: block; }
+body.light .ico-sun { display: block; }
 
 /* ── Cards ──────────────────────────────────────────────────────────────── */
 
 .card {
-  padding: var(--s4);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  background: var(--eco-surface);
+  border: 1px solid var(--eco-border);
+  border-radius: var(--eco-r-card);
+  box-shadow: var(--eco-shadow);
+  padding: 16px;
 }
 
 .card-label {
   display: block;
-  font-size: var(--fs-label);
-  font-weight: 650;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--text-dim);
   margin-bottom: var(--s3);
+  font-family: var(--eco-mono); font-variation-settings: "MONO" 1;
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--eco-text-3);
+  font-weight: 500;
 }
 
 /* ── Hero energy card ───────────────────────────────────────────────────── */
 
 .card--hero {
-  background: linear-gradient(160deg, var(--surface) 0%, var(--surface-2) 100%);
+  /* the readout: the one dark panel, for the live power figure */
+  background: var(--eco-readout);
+  border-color: transparent;
+  color: var(--eco-readout-1);
+  position: relative;
 }
 
 .energy-value {
-  font-size: var(--fs-display);
-  font-weight: 680;
-  line-height: 1.05;
-  letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
-  color: var(--text);
+  color: var(--eco-readout-1);
+  font-size: 60px;
+  font-weight: 800;
+  letter-spacing: -.04em;
+  line-height: 1;
 }
 
 .energy-unit {
-  font-size: 17px;
-  font-weight: 600;
-  color: var(--text-dim);
   letter-spacing: 0;
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--eco-spark);
 }
 
 .hero-note {
   margin: var(--s2) 0 0;
-  font-size: var(--fs-label);
-  color: var(--text-faint);
+  font-size: 13px;
+  color: var(--eco-readout-2);
+  margin-top: 10px;
 }
 
 .status-pill {
@@ -317,20 +290,20 @@ body.light .ico-sun  { display: block; }
   gap: 6px;
   margin-top: var(--s3);
   padding: 4px 10px;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-ring);
-  border-radius: 999px;
-  font-size: var(--fs-label);
-  font-weight: 600;
-  color: var(--accent);
+  border-radius: var(--eco-r-pill);
+  background: var(--eco-accent-soft);
+  border: 0;
+  color: var(--eco-accent);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .activity-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--accent);
   flex: none;
+  background: var(--eco-accent);
 }
 
 .ai-chip {
@@ -340,9 +313,10 @@ body.light .ico-sun  { display: block; }
   flex-wrap: wrap;
   margin-top: var(--s3);
   padding: var(--s2) var(--s3);
-  background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  background: var(--eco-surface);
+  border-color: transparent;
+  border-radius: var(--eco-r-field);
 }
 
 .ai-chip-ico {
@@ -356,15 +330,15 @@ body.light .ico-sun  { display: block; }
 }
 
 .ai-model-label {
-  font-size: var(--fs-label);
   font-weight: 650;
-  color: var(--text);
+  color: var(--eco-text-1);
+  font-size: 12px;
 }
 
 .ai-watts-label {
-  font-size: var(--fs-label);
-  color: var(--text-dim);
   font-variant-numeric: tabular-nums;
+  color: var(--eco-text-2);
+  font-size: 12px;
 }
 
 /* ── Data list (equivalences / savings) ─────────────────────────────────── */
@@ -381,23 +355,24 @@ body.light .ico-sun  { display: block; }
   display: flex;
   align-items: center;
   gap: var(--s3);
-  padding: var(--s2) 0;
   border-top: 1px solid var(--border);
+  border-color: var(--eco-border);
+  padding: 10px 0;
 }
 
 .datarow:first-child { border-top: 0; padding-top: 0; }
-.datarow:last-child  { padding-bottom: 0; }
+.datarow:last-child { padding-bottom: 0; }
 
 .datarow-ico {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
   flex: none;
-  border-radius: var(--radius-sm);
-  background: var(--surface-2);
-  color: var(--text-dim);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--eco-r-pill);
+  background: var(--eco-accent-soft);
+  color: var(--eco-accent);
 }
 
 .datarow-ico svg {
@@ -413,17 +388,18 @@ body.light .ico-sun  { display: block; }
 .datarow-label {
   flex: 1;
   min-width: 0;
-  font-size: var(--fs-body);
-  color: var(--text-dim);
+  color: var(--eco-text-2);
+  font-size: 14px;
 }
 
 .datarow-value {
-  font-size: var(--fs-body);
-  font-weight: 650;
   font-variant-numeric: tabular-nums;
-  color: var(--text);
   text-align: right;
   white-space: nowrap;
+  color: var(--eco-text-1);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: -.02em;
 }
 
 .datarow-unit {
@@ -495,7 +471,7 @@ textarea#original-prompt:focus {
   transition: background-color 0.14s ease, box-shadow 0.14s ease, transform 0.08s ease;
 }
 
-.primary-btn:hover  { background: var(--accent-strong); }
+.primary-btn:hover { background: var(--accent-strong); }
 .primary-btn:active { transform: translateY(0.5px); }
 
 .primary-btn:focus-visible {
@@ -593,7 +569,7 @@ textarea#original-prompt:focus {
 .output-text::-webkit-scrollbar-thumb {
   background: var(--border-strong);
   border: 3px solid var(--bg);
-  border-radius: 999px;
+  border-radius: var(--eco-r-pill);
 }
 
 .output-text::-webkit-scrollbar-thumb { border-color: var(--surface-2); }
@@ -609,9 +585,9 @@ textarea#original-prompt:focus {
 }
 
 .fullpage-link {
-  color: var(--text-dim);
-  font-size: var(--fs-label);
   text-decoration: none;
+  color: var(--eco-text-2);
+  font-size: 12px;
 }
 
 .fullpage-link:hover { color: var(--accent); text-decoration: underline; }
@@ -622,26 +598,13 @@ textarea#original-prompt:focus {
   border-radius: 4px;
 }
 
-/* ── optimizer-ui bridge ──────────────────────────────────────────────────
-   Maps this sheet's tokens onto the --eco-* names lib/optimizer-ui.css uses.
-   Declared on `body` (not :root) so it resolves AFTER body.light has swapped
-   the underlying tokens — the aliases then flip with the theme for free.
-   optimizer-ui.css must never hardcode a colour; add it here instead. */
-
-body {
-  --eco-surface:     var(--surface);
-  --eco-surface-2:   var(--surface-2);
-  --eco-border:      var(--border);
-  --eco-text-1:      var(--text);
-  --eco-text-2:      var(--text-dim);
-  --eco-text-3:      var(--text-faint);
-  --eco-accent:      var(--accent);
-  --eco-accent-ink:  var(--accent-ink);
-  --eco-accent-ring: var(--accent-ring);
-  --eco-radius:      var(--radius);
-  --eco-radius-sm:   var(--radius-sm);
-  --eco-fs-label:    var(--fs-label);
-  --eco-fs-body:     var(--fs-body);
-  --eco-gap:         var(--s3);
-  --eco-pad:         var(--s4);
-}
+/* ── New look: states and pieces the old sheet did not have ── */
+.brand-name.eco-word { font-size: 17px; font-weight: 800; letter-spacing: -.03em; }
+.card--hero .card-label { color: var(--eco-readout-2); }
+.card--hero .status-pill { background: color-mix(in srgb, var(--eco-readout-1) 14%, transparent); color: var(--eco-readout-1); }
+.card--hero .ai-chip { background: color-mix(in srgb, var(--eco-readout-1) 10%, transparent); }
+.card--hero .ai-model-label { color: var(--eco-readout-1); }
+.card--hero .ai-watts-label { color: var(--eco-readout-2); }
+.card--hero .ai-chip-ico { stroke: var(--eco-spark); }
+.card--hero .activity-dot { background: var(--eco-spark); }
+@media (max-width: 430px) { .brand-name.eco-word { display: none; } }

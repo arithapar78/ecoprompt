@@ -1,6 +1,8 @@
 // Energy tab: renders snapshots and history pushed from the Rust monitor.
 // The estimate math lives in Rust (energy_model.rs); this file only displays.
 
+import { powerComparison } from './footprint.js';
+
 const $ = (id) => document.getElementById(id);
 const tauri = window.__TAURI__;
 const BUCKET_MIN = 15;              // chart bar width
@@ -61,7 +63,7 @@ function drawChart() {
   const bars = bucketize(history);
   const vals = bars.filter((v) => v !== null);
   const text = cssVar('--eco-text-3');
-  ctx.font = '11px -apple-system, "Segoe UI", sans-serif';
+  ctx.font = '11px Recursive, -apple-system, "Segoe UI", sans-serif';
   ctx.fillStyle = text;
   chartGeom = null;
 
@@ -117,7 +119,7 @@ function drawChart() {
   const bx = padL + bi * bw + bw / 2;
   const by = padT + plotH - Math.max(2, (bv / max) * plotH);
   const label = `${fmtW(bv)} W`;
-  ctx.font = '600 11px -apple-system, "Segoe UI", sans-serif';
+  ctx.font = '600 11px Recursive, -apple-system, "Segoe UI", sans-serif';
   const tw = ctx.measureText(label).width + 14;
   const tx = Math.min(Math.max(bx - tw / 2, padL), w - tw - 4);
   const ty = Math.max(2, by - 24);
@@ -128,7 +130,7 @@ function drawChart() {
   ctx.fillText(label, tx + tw / 2, ty + 14);
 
   // x labels
-  ctx.font = '11px -apple-system, "Segoe UI", sans-serif';
+  ctx.font = '11px Recursive, -apple-system, "Segoe UI", sans-serif';
   ctx.fillStyle = text;
   ctx.textAlign = 'left';
   ctx.fillText('24 h ago', padL, h - 5);
@@ -181,10 +183,10 @@ function drawDonut(apps) {
   });
   ctx.fillStyle = cssVar('--eco-text-1');
   ctx.textAlign = 'center';
-  ctx.font = '700 22px -apple-system, "Segoe UI", sans-serif';
+  ctx.font = '700 22px Recursive, -apple-system, "Segoe UI", sans-serif';
   ctx.fillText(total < 10 ? total.toFixed(1) : Math.round(total), cx, cy + 4);
   ctx.fillStyle = cssVar('--eco-text-3');
-  ctx.font = '11px -apple-system, "Segoe UI", sans-serif';
+  ctx.font = '11px Recursive, -apple-system, "Segoe UI", sans-serif';
   ctx.fillText('W by apps', cx, cy + 22);
 }
 
@@ -208,6 +210,10 @@ function renderSnapshot(s) {
   $('e-watts').textContent = fmtW(s.system_watts);
   $('h-watts').textContent = fmtW(s.system_watts);
   $('h-chip').hidden = !!s.warmup;
+  const like = powerComparison(s.system_watts);
+  $('e-bulbs').textContent = like.bulbs;
+  $('e-water').textContent = like.water;
+  $('e-compare').hidden = !!s.warmup;
   $('e-sub').textContent =
     `${s.cpu_pct.toFixed(0)}% CPU · ${s.device_class} defaults ${s.params.idle}–${s.params.max} W · estimate`;
   const b = $('e-battery');
@@ -275,6 +281,7 @@ export function initEnergy() {
   tauri.event.listen('energy-sample', (e) => renderSnapshot(e.payload));
   window.addEventListener('focus', refresh);
   window.addEventListener('resize', scheduleChart);
+  document.fonts.ready.then(scheduleChart); // canvas text drawn before the font loads uses a fallback
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', scheduleChart);
 
   // Tabs: Optimizer, Energy, and Settings (gear, top right)

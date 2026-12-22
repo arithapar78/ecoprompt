@@ -157,15 +157,6 @@ function setEnergyDisplay(watts, ai) {
 refreshDashboard();
 setInterval(refreshDashboard, 5000);
 
-// Initialize analytics consent to true on first install (can be changed later)
-(async () => {
-  const result = await chrome.storage.local.get("ecoPromptAnalyticsConsent");
-  if (typeof result.ecoPromptAnalyticsConsent === "undefined") {
-    await chrome.storage.local.set({ ecoPromptAnalyticsConsent: true });
-    console.log("[EcoPrompt Analytics] Consent initialized to true (first install)");
-  }
-})();
-
 // ── Prompt optimizer ───────────────────────────────────────────────────────────
 // All optimizer behaviour — input, token count, metrics, output, Copy, and the
 // backend event — lives in lib/optimizer-ui.js, which the Settings page mounts

@@ -37,7 +37,7 @@ use other as os;
 
 /// Collapsed button window (button + room for its shadow) and the open panel.
 const COLLAPSED: (f64, f64) = (48.0, 48.0);
-const OPEN: (f64, f64) = (404.0, 408.0);
+const OPEN: (f64, f64) = (404.0, 448.0);
 const MARGIN: f64 = 8.0;
 const POLL: Duration = Duration::from_millis(300);
 /// The field must be gone this many polls in a row before the widget hides (no flicker).
@@ -87,6 +87,12 @@ pub fn place_open(f: Rect, w: f64, h: f64, screen: Rect) -> (f64, f64) {
     (x, y)
 }
 
+/// What to load into the panel, and whether the box was too long to load. A long text is
+/// never cut: Insert replaces the whole box, so a cut copy would delete the rest of it.
+pub fn prefill(text: String) -> (String, bool) {
+    if text.chars().count() > MAX_PREFILL_CHARS { (String::new(), true) } else { (text, false) }
+}
+
 /// A field is worth a widget when it is editable text, big enough, and not a password.
 pub fn usable(f: &Field) -> bool {
     !f.secure && f.rect.w >= MIN_FIELD_W && f.rect.h >= MIN_FIELD_H
@@ -109,6 +115,9 @@ pub struct WidgetState {
     last_seen: Mutex<String>,
     /// Accessibility was granted earlier in this run and has since been removed.
     revoked: AtomicBool,
+    /// What the text box held when the widget was opened. In memory only, never logged
+    /// (lengths only); cleared when the widget closes.
+    snapshot: Mutex<String>,
 }
 
 impl WidgetState {
@@ -124,6 +133,7 @@ impl WidgetState {
             last_open: Mutex::new(Instant::now() - Duration::from_secs(60)),
             last_seen: Mutex::new(String::new()),
             revoked: AtomicBool::new(false),
+            snapshot: Mutex::new(String::new()),
         }
     }
 }
@@ -168,6 +178,23 @@ fn to_size(w: f64, h: f64) -> tauri::Size {
     if os::PHYSICAL { PhysicalSize::new(w, h).into() } else { LogicalSize::new(w, h).into() }
 }
 
+/// Window sizes are written in logical points. On platforms that work in physical pixels
+/// (Windows) they must grow with the display scale, or the panel is cut off at 125%+.
+fn size_scale(w: &WebviewWindow, p: (f64, f64)) -> f64 {
+    if !os::PHYSICAL {
+        return 1.0;
+    }
+    let mons = w.available_monitors().unwrap_or_default();
+    mons.iter()
+        .find(|m| {
+            let (x, y) = (m.position().x as f64, m.position().y as f64);
+            p.0 >= x && p.0 < x + m.size().width as f64 && p.1 >= y && p.1 < y + m.size().height as f64
+        })
+        .or(mons.first())
+        .map(|m| m.scale_factor())
+        .unwrap_or(1.0)
+}
+
 /// The monitor containing `p`, in the same units as `Rect`s (points on Mac, pixels on
 /// Windows); falls back to the first monitor.
 fn screen_for(w: &WebviewWindow, p: (f64, f64)) -> Rect {
@@ -187,9 +214,10 @@ fn screen_for(w: &WebviewWindow, p: (f64, f64)) -> Rect {
 
 fn show_collapsed(app: &AppHandle, f: Field) {
     let Some(w) = app.get_webview_window("widget") else { return };
-    let (x, y) = place_collapsed(f.rect, COLLAPSED.0 - 12.0);
-    let _ = w.set_size(to_size(COLLAPSED.0, COLLAPSED.1));
-    let _ = w.set_position(to_pos(x - 6.0, y - 6.0));
+    let k = size_scale(&w, (f.rect.x, f.rect.y));
+    let (x, y) = place_collapsed(f.rect, (COLLAPSED.0 - 12.0) * k);
+    let _ = w.set_size(to_size(COLLAPSED.0 * k, COLLAPSED.1 * k));
+    let _ = w.set_position(to_pos(x - 6.0 * k, y - 6.0 * k));
     let st = state(app);
     if !st.visible.swap(true, Ordering::SeqCst) {
         crate::matrix::event("orb_shown", json!({
@@ -231,6 +259,12 @@ pub(crate) fn trust_change(was: bool, now: bool) -> TrustChange {
 /// do not expose the value), in which case the paste is treated as sent but unconfirmed.
 pub(crate) fn paste_landed<T: PartialEq>(before: Option<T>, after: Option<T>) -> Option<bool> {
     Some(before? != after?)
+}
+
+/// An unconfirmed paste counts as done only when macOS lets us control every app. Otherwise
+/// it may have been dropped, and restoring the old clipboard would lose the user's text.
+pub(crate) fn counts_as_inserted(landed: Option<bool>, limited: bool) -> bool {
+    landed.unwrap_or(!limited)
 }
 
 pub(crate) fn front_app_pid() -> Option<i32> {
@@ -306,7 +340,7 @@ fn poll_loop(app: AppHandle) {
                 log::warn!("widget: Accessibility access was removed while running; widget is off until it is granted again");
                 st.revoked.store(true, Ordering::SeqCst);
                 crate::matrix::event("probe", json!({ "result": "none", "reason": "accessibility revoked" }));
-                crate::toast(&app, "EcoPrompt lost Accessibility access, so the widget is off. Re-grant it in Settings.", false);
+                crate::toast(&app, "EcoPrompt lost its macOS permission, so the widget is off. Allow it again in Settings.", false);
             }
             TrustChange::Granted => st.revoked.store(false, Ordering::SeqCst),
             TrustChange::Same => {}
@@ -351,7 +385,7 @@ fn poll_loop(app: AppHandle) {
                     Err(why) => {
                         if last_why != why {
                             *st.last_seen.lock().unwrap() = why.clone();
-                            log::debug!("widget: {why}");
+                            log::debug!("widget: {}", crate::matrix::log_reason(&why));
                             crate::matrix::event("probe", json!({ "result": "none", "reason": crate::matrix::scrub_reason(&why) }));
                             last_why = why;
                         }
@@ -422,6 +456,7 @@ pub fn on_blur(app: &AppHandle) {
 fn collapse(app: &AppHandle) {
     let st = state(app);
     st.expanded.store(false, Ordering::SeqCst);
+    st.snapshot.lock().unwrap().clear();
     let Some(w) = app.get_webview_window("widget") else { return };
     on_main(&w, |w| os::release_focus(w));
     let _ = app.emit_to("widget", "widget-close", ());
@@ -450,7 +485,8 @@ pub fn widget_expand(app: AppHandle) {
     let Some(f) = *st.target.lock().unwrap() else { return };
     // Read the field's text now, before our own window takes focus.
     let text = (f.pid != 0).then(|| os::field_text(f.pid as i32)).flatten().unwrap_or_default();
-    let text: String = text.chars().take(MAX_PREFILL_CHARS).collect();
+    let (text, too_long) = prefill(text);
+    *st.snapshot.lock().unwrap() = text.clone();
     log::info!("widget opened (prefill {} chars)", text.chars().count());
     crate::matrix::event("open", json!({ "prefill_chars": text.chars().count() }));
 
@@ -459,15 +495,25 @@ pub fn widget_expand(app: AppHandle) {
     *st.last_open.lock().unwrap() = Instant::now();
     *st.grace_until.lock().unwrap() = Instant::now() + Duration::from_millis(700);
     let scr = screen_for(&w, (f.rect.x, f.rect.y));
-    let (x, y) = place_open(f.rect, OPEN.0 - 24.0, OPEN.1 - 24.0, scr);
-    let _ = w.set_size(to_size(OPEN.0, OPEN.1));
-    let _ = w.set_position(to_pos(x - 12.0, y - 12.0));
+    let k = size_scale(&w, (f.rect.x, f.rect.y));
+    let (x, y) = place_open(f.rect, (OPEN.0 - 24.0) * k, (OPEN.1 - 24.0) * k, scr);
+    let _ = w.set_size(to_size(OPEN.0 * k, OPEN.1 * k));
+    let _ = w.set_position(to_pos(x - 12.0 * k, y - 12.0 * k));
     let first = !st.visible.swap(true, Ordering::SeqCst);
     on_main(&w, move |w| {
         if first { os::show(w); }
         os::focus_for_input(w);
     });
-    let _ = app.emit_to("widget", "widget-open", json!({ "text": text }));
+    let _ = app.emit_to("widget", "widget-open", json!({ "text": text, "tooLong": too_long }));
+}
+
+/// The text the box held when the widget opened, for the "add text from my text box and
+/// optimize" button. Empty when the app does not let us read its text box.
+#[tauri::command]
+pub fn widget_field_text(app: AppHandle) -> String {
+    let text = state(&app).snapshot.lock().unwrap().clone();
+    log::info!("widget: text box text requested ({} chars)", text.chars().count());
+    text
 }
 
 #[tauri::command]
@@ -497,13 +543,16 @@ pub(crate) async fn insert_into(app: &AppHandle, pid: i64, text: String, replace
     let previous = app.clipboard().read_text().ok();
     let prev_len = previous.as_ref().map(|p| p.chars().count());
     let prev_hash = if crate::matrix::enabled() { previous.as_ref().map(|p| fingerprint(p)) } else { None };
-    if let Err(e) = app.clipboard().write_text(text) {
+    // macOS 27.3+: with only some apps allowed, key presses can be dropped without an error.
+    let limited = !os::trusted_everywhere();
+    if let Err(e) = app.clipboard().write_text(text.clone()) {
         st.busy.store(false, Ordering::SeqCst);
         log::warn!("widget insert: clipboard write failed: {e}");
         return Err("Couldn't use the clipboard.".into());
     }
     // Close the panel completely so the keyboard goes back to the target before pasting.
     st.expanded.store(false, Ordering::SeqCst);
+    st.snapshot.lock().unwrap().clear();
     let _ = app.emit_to("widget", "widget-close", ());
     hide(app);
     std::thread::sleep(Duration::from_millis(120));
@@ -515,7 +564,13 @@ pub(crate) async fn insert_into(app: &AppHandle, pid: i64, text: String, replace
         let before = if ok { os::field_text(target.pid as i32).map(|t| fingerprint(&t)) } else { None };
         let ok = ok && {
             std::thread::sleep(Duration::from_millis(90));
-            os::send_paste(replace)
+            // Try writing the field directly first; paste only if that provably did nothing.
+            let written = limited && os::write_field(target.pid as i32, &text, replace) && {
+                std::thread::sleep(Duration::from_millis(180));
+                let now = os::field_text(target.pid as i32).map(|t| fingerprint(&t));
+                paste_landed(before, now) == Some(true)
+            };
+            written || os::send_paste(replace)
         };
         // Confirm the paste changed the field when the app lets us read it (in-memory
         // compare only). If it provably did not, keep the optimized text on the clipboard
@@ -527,7 +582,7 @@ pub(crate) async fn insert_into(app: &AppHandle, pid: i64, text: String, replace
             if landed == Some(false) {
                 log::info!("widget insert: field did not change after paste; leaving text on the clipboard");
             }
-            landed != Some(false)
+            counts_as_inserted(landed, limited)
         };
         let mut restored: Option<bool> = None;
         if ok {
@@ -589,16 +644,52 @@ pub struct Status {
     supported: bool,
     last_seen: String,
     revoked: bool,
+    /// Running as an installed app. False under `tauri dev`, where macOS gives the
+    /// permission to the app that started us (Terminal, VS Code), not to EcoPrompt.
+    bundled: bool,
+    /// False when the user allowed only some apps (macOS 27.3+).
+    everywhere: bool,
+    /// What this macOS calls the list in Privacy & Security that EcoPrompt has to be in.
+    pane: &'static str,
+    /// macOS 27.3+: the user adds the app to the list by hand and picks which apps it may use.
+    add_by_hand: bool,
+}
+
+/// The name of the settings list by macOS version, and whether apps are added by hand.
+pub(crate) fn permission_pane(version: &str) -> (&'static str, bool) {
+    let mut n = version.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    let v = (n.next().unwrap_or(0), n.next().unwrap_or(0));
+    if v >= (27, 3) {
+        ("System & App Protection Override", true)
+    } else if v >= (27, 0) {
+        ("Device Control and Data Access", false)
+    } else {
+        ("Accessibility", false)
+    }
+}
+
+/// Is this program inside a Mac .app bundle?
+pub(crate) fn in_app_bundle(exe: &std::path::Path) -> bool {
+    exe.to_string_lossy().contains(".app/Contents/MacOS/")
+}
+
+fn bundled() -> bool {
+    !cfg!(target_os = "macos") || std::env::current_exe().map(|p| in_app_bundle(&p)).unwrap_or(true)
 }
 
 #[tauri::command]
 pub fn widget_status(app: AppHandle) -> Status {
+    let (pane, add_by_hand) = permission_pane(&os::os_version());
     Status {
         enabled: state(&app).enabled.load(Ordering::Relaxed),
         trusted: os::trusted(),
         supported: cfg!(any(target_os = "macos", target_os = "windows")),
         last_seen: state(&app).last_seen.lock().unwrap().clone(),
         revoked: state(&app).revoked.load(Ordering::Relaxed),
+        bundled: bundled(),
+        everywhere: os::trusted_everywhere(),
+        pane,
+        add_by_hand,
     }
 }
 
@@ -612,19 +703,65 @@ pub fn set_widget_enabled(app: AppHandle, enabled: bool) -> Result<(), String> {
     st.enabled.store(enabled, Ordering::SeqCst);
     if !enabled {
         st.expanded.store(false, Ordering::SeqCst);
+        st.snapshot.lock().unwrap().clear();
+        os::forget_field();
         hide(&app);
     }
     Ok(())
 }
 
 #[tauri::command]
-pub fn request_accessibility() {
+pub fn request_accessibility(app: AppHandle) {
+    // An unsigned app gets a new identity with every update, and macOS keeps the old
+    // entry: its switch looks on but no longer counts. Not trusted means any entry we have
+    // is off or outdated, so clear it and let macOS add a fresh one. Not under `tauri dev`:
+    // that would clear the installed app's entry instead. Not on macOS 27.3+ either: there
+    // macOS does not add the app back by itself, so the user would lose their choices.
+    let (_, add_by_hand) = permission_pane(&os::os_version());
+    if bundled() && !add_by_hand && !os::trusted() {
+        os::clear_stale_permission(&app.config().identifier);
+    }
     os::request_permission();
+    if add_by_hand {
+        os::open_settings();
+    }
+}
+
+#[tauri::command]
+pub fn open_accessibility_settings() {
+    os::open_settings();
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn permission_list_name_follows_the_macos_version() {
+        assert_eq!(permission_pane("15.8"), ("Accessibility", false));
+        assert_eq!(permission_pane("26.4.1"), ("Accessibility", false));
+        assert_eq!(permission_pane("27.0"), ("Device Control and Data Access", false));
+        assert_eq!(permission_pane("27.2.1"), ("Device Control and Data Access", false));
+        assert_eq!(permission_pane("27.3"), ("System & App Protection Override", true));
+        assert_eq!(permission_pane("27.4"), ("System & App Protection Override", true));
+        assert_eq!(permission_pane("28.0"), ("System & App Protection Override", true));
+        assert_eq!(permission_pane(""), ("Accessibility", false));
+    }
+
+    #[test]
+    fn an_unconfirmed_paste_only_counts_with_access_to_every_app() {
+        assert!(counts_as_inserted(Some(true), true));
+        assert!(!counts_as_inserted(Some(false), false));
+        assert!(counts_as_inserted(None, false));
+        assert!(!counts_as_inserted(None, true));
+    }
+
+    #[test]
+    fn only_an_app_bundle_counts_as_installed() {
+        let is = |p: &str| in_app_bundle(std::path::Path::new(p));
+        assert!(is("/Applications/EcoPrompt.app/Contents/MacOS/EcoPrompt"));
+        assert!(!is("/Users/me/ecoprompt/desktop/src-tauri/target/debug/EcoPrompt"));
+    }
 
     const SCREEN: Rect = Rect { x: 0.0, y: 0.0, w: 1440.0, h: 900.0 };
 
@@ -646,6 +783,14 @@ mod tests {
         assert_eq!(paste_landed(Some(7u64), Some(7u64)), Some(false));
         assert_eq!(paste_landed(None, Some(7u64)), None);
         assert_eq!(paste_landed(Some(7u64), None), None);
+    }
+
+    #[test]
+    fn a_long_box_is_not_cut_because_insert_replaces_all_of_it() {
+        assert_eq!(prefill("hello".into()), ("hello".to_string(), false));
+        let max = "é".repeat(MAX_PREFILL_CHARS);
+        assert_eq!(prefill(max.clone()), (max, false));
+        assert_eq!(prefill("a".repeat(MAX_PREFILL_CHARS + 1)), (String::new(), true));
     }
 
     #[test]

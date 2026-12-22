@@ -551,7 +551,7 @@ const REMOVAL_WORDS = [
 
   // ── Greetings & sign-offs ─────────────────────────────────────────────────
   'hello', 'hi', 'hey', 'howdy', 'greetings', 'yo', 'hiya',
-  'thanks', 'thank', 'thankyou', 'thx', 'ty',
+  'thanks', 'thankyou', 'thx', 'ty',
   'sincerely', 'regards', 'cheers', 'goodbye', 'bye', 'farewell',
   'welcome', 'salutations',
 
@@ -593,7 +593,7 @@ const REMOVAL_WORDS = [
   'maybe', 'perhaps', 'probably', 'possibly', 'potentially',
   'presumably', 'supposedly', 'allegedly', 'reportedly', 'apparently',
   'seemingly', 'arguably', 'conceivably', 'ostensibly',
-  'roughly', 'approximately', 'nearly', 'almost', 'about', 'around',
+  'roughly', 'approximately', 'nearly', 'almost', 
   'relatively', 'comparatively', 'moderately', 'reasonably',
   'typically', 'generally', 'commonly', 'usually', 'normally',
   'often', 'sometimes', 'occasionally', 'frequently', 'regularly',
@@ -609,7 +609,7 @@ const REMOVAL_WORDS = [
   'besides', 'incidentally', 'meanwhile', 'similarly', 'likewise',
   'therefore', 'thus', 'hence', 'accordingly', 'consequently',
   'overall', 'altogether', 'again', 'further',
-  'look', 'listen', 'see', 'note',
+  
   'firstly', 'secondly', 'thirdly',
 
   // ── Time padding ──────────────────────────────────────────────────────────
@@ -631,13 +631,13 @@ const REMOVAL_WORDS = [
   'it', 'its', 'itself',
 
   // ── Conjunctions safe at boundaries ───────────────────────────────────────
-  'and', 'or',
+  'and', 
 
   // ── Misc verbal padding ───────────────────────────────────────────────────
   'etc', 'etcetera', 'whatever', 'whatnot', 'stuff', 'things',
   'thing', 'kinda', 'sorta', 'gonna', 'wanna',
   'technically',
-  'like', 'said', 'mentioned', 'noted',
+  'said', 'mentioned', 'noted',
   'ELI5',
 ];
 
