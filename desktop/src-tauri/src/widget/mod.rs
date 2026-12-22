@@ -37,7 +37,7 @@ use other as os;
 
 /// Collapsed button window (button + room for its shadow) and the open panel.
 const COLLAPSED: (f64, f64) = (48.0, 48.0);
-const OPEN: (f64, f64) = (404.0, 408.0);
+const OPEN: (f64, f64) = (404.0, 448.0);
 const MARGIN: f64 = 8.0;
 const POLL: Duration = Duration::from_millis(300);
 /// The field must be gone this many polls in a row before the widget hides (no flicker).

@@ -1,6 +1,8 @@
 // Energy tab: renders snapshots and history pushed from the Rust monitor.
 // The estimate math lives in Rust (energy_model.rs); this file only displays.
 
+import { powerComparison } from './footprint.js';
+
 const $ = (id) => document.getElementById(id);
 const tauri = window.__TAURI__;
 const BUCKET_MIN = 15;              // chart bar width
@@ -208,6 +210,10 @@ function renderSnapshot(s) {
   $('e-watts').textContent = fmtW(s.system_watts);
   $('h-watts').textContent = fmtW(s.system_watts);
   $('h-chip').hidden = !!s.warmup;
+  const like = powerComparison(s.system_watts);
+  $('e-bulbs').textContent = like.bulbs;
+  $('e-water').textContent = like.water;
+  $('e-compare').hidden = !!s.warmup;
   $('e-sub').textContent =
     `${s.cpu_pct.toFixed(0)}% CPU · ${s.device_class} defaults ${s.params.idle}–${s.params.max} W · estimate`;
   const b = $('e-battery');

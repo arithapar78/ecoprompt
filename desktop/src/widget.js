@@ -2,6 +2,7 @@
 // Rust owns positioning, focus tracking and pasting; this file is only UI + the optimizer.
 import { optimize } from './engine.js';
 import { recordUse } from './telemetry.js';
+import { showSavings } from './footprint.js';
 
 const $ = (id) => document.getElementById(id);
 const tauri = window.__TAURI__;
@@ -75,6 +76,7 @@ async function onOptimize() {
       ? `−${s.tokensSaved} tokens · ${s.percentReduction}% shorter`
       : 'Already lean';
     $('w-trim').style.setProperty('--kept', `${100 - s.percentReduction}%`);
+    showSavings($('w-saved'), s);
     $('w-result').hidden = false;
     say('');
     $('w-insert').focus();
