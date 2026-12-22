@@ -38,7 +38,10 @@ If your browser warns when downloading, choose **Keep** (Edge/Chrome) first.
 
 ## Privacy
 
-No account, no tracking. Your prompts and your energy history stay on your computer. The app only goes online if you click **Check for updates** in Settings, and then it only downloads one small file from GitHub.
+No account. Your prompts and your energy history stay on your computer. The app goes online only for:
+
+- **Updates:** when you click **Check for updates** in Settings, or once a week if you turn that on. It downloads one small file from GitHub, plus the update itself if you click Install.
+- **Anonymous token counts:** only if you say yes when the app asks. The app lists exactly what is sent, and you can turn it off in Settings. Your text is never sent.
 
 ## Uninstall
 
