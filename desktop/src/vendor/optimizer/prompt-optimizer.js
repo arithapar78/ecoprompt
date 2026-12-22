@@ -175,6 +175,8 @@ function cleanDebris(text) {
 // ── Delete phrases ─────────────────────────────────────────────────────────────
 
 function deletePhrases(text) {
+  // A thank-you that is its own sentence goes as a whole. "a thank you note" stays.
+  text = text.replace(/(^|[.!?,;]\s+|\n\s*)(?:many )?(?:thanks|thank you)(?: (?:so|very) much| a (?:lot|bunch|million)| again| in advance| for (?:your|the) (?:help|time|assistance))*\s*(?=[.!?,;\n]|$)/gi, '$1');
   // Sort longest-first so longer matches win over sub-phrases
   const sorted = [...PHRASES_TO_DELETE].sort((a, b) => b.length - a.length);
   for (const phrase of sorted) {
