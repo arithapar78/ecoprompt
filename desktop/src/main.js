@@ -126,14 +126,20 @@ if (tauri) {
       wStatus.textContent = IS_MAC || navigator.platform.toUpperCase().includes('WIN') ? 'Not available on this system yet.' : 'Not available on Linux: the floating widget and Insert need to read and type into other apps, which Linux (Wayland) blocks. The menu bar panel and the quick-optimize hotkey still work; use Copy.';
     } else if (st.trusted) {
       wStatus.classList.add('ok');
-      wStatus.textContent = st.enabled ? 'Ready. The widget appears next to text boxes.' : 'Off.';
+      wStatus.textContent = !st.enabled ? 'Off.'
+        : st.everywhere ? 'Ready. The widget appears next to text boxes.'
+          : 'Ready in the apps you chose in System Settings.';
       wHint.hidden = true;
+      if (st.enabled && !st.everywhere) {
+        wGrant.textContent = 'Choose more apps';
+        wGrant.hidden = false;
+      }
     } else {
       wStatus.classList.add('warn');
       wStatus.textContent = st.revoked
-        ? 'Accessibility access was removed while EcoPrompt was running (this happens when the app is rebuilt or updated without a signature). The widget is off until you grant it again.'
-        : 'Needs Accessibility access to see which text box you are typing in.';
-      wGrant.textContent = st.revoked ? 'Re-grant Accessibility access' : 'Grant Accessibility access';
+        ? 'macOS permission was removed while EcoPrompt was running (this happens when the app is rebuilt or updated without a signature). The widget is off until you grant it again.'
+        : 'Needs your permission in macOS to see which text box you are typing in.';
+      wGrant.textContent = st.revoked ? 'Allow EcoPrompt again' : 'Allow EcoPrompt';
       wGrant.hidden = wRecheck.hidden = false;
     }
     const dismissed = localStorage.getItem('widget-banner-dismissed') === '1';
@@ -149,18 +155,24 @@ if (tauri) {
     // First click: macOS shows its own permission box (it adds EcoPrompt to the list with
     // its switch, and the box has an "Open System Settings" button). Clicking again opens
     // the Settings pane directly.
-    if (asked) await invoke('open_accessibility_settings');
+    const before = await invoke('widget_status').catch(() => null);
+    if (asked || before?.trusted) await invoke('open_accessibility_settings');
     else await invoke('request_accessibility');
     asked = true;
     const st = await refreshWidget();
     if (!IS_MAC || !st || st.trusted) return;
     wHint.hidden = false;
-    wHint.textContent = st.bundled
-      ? 'Click “Open System Settings” in the box macOS just showed, then switch EcoPrompt on. No box, or no EcoPrompt in the list? Click the button again to open the list yourself.'
-      : DEV_HINT;
+    wHint.textContent = !st.bundled ? devHint(st)
+      : st.add_by_hand ? byHand(st, 'EcoPrompt')
+        : 'Click “Open System Settings” in the box macOS just showed, then switch EcoPrompt on. No box, or no EcoPrompt in the list? Click the button again to open the list yourself.';
     watchForGrant();
   }
-  const DEV_HINT = 'This is a test version started from another app, so switch on that app (Terminal or VS Code) in the list, not EcoPrompt. Then quit both and start again.';
+  // macOS 27.3+ shows no box: the user adds the app and picks what it may control.
+  const byHand = (st, name) => `In System Settings → Privacy & Security → ${st.pane}, click +, pick ${name}, then “Choose Apps”. Add the apps you write prompts in and set each to “At Any Time”. The widget works only in those apps.`;
+  // Under `tauri dev` macOS gives the permission to the app that started us.
+  const devHint = (st) => 'This is a test version started from another app, so allow that app (Terminal or VS Code), not EcoPrompt. '
+    + (st.add_by_hand ? byHand(st, 'Terminal or VS Code') : `Switch it on in System Settings → Privacy & Security → ${st.pane}.`)
+    + ' Then quit both and start again.';
   // The user is in System Settings now, so our window gets no focus event: look every
   // 1.5 s for up to 3 minutes, and stop as soon as access is there.
   let watch = null;
@@ -177,8 +189,8 @@ if (tauri) {
     if (!IS_MAC || !st || st.trusted) return;
     wHint.hidden = false;
     wHint.textContent = st.bundled
-      ? 'macOS still says no. If EcoPrompt is already switched on, that entry is from an older version: select it, click − to remove it, then click Grant again. Still stuck? Quit EcoPrompt and reopen it.'
-      : 'macOS still says no. ' + DEV_HINT;
+      ? 'macOS still says no. If EcoPrompt is already switched on, that entry is from an older version: select it, click − to remove it, then click Allow EcoPrompt again. Still stuck? Quit EcoPrompt and reopen it.'
+      : 'macOS still says no. ' + devHint(st);
   }
   wGrant.addEventListener('click', grant);
   wRecheck.addEventListener('click', recheck);

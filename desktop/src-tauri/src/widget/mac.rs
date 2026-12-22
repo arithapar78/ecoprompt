@@ -41,6 +41,13 @@ unsafe extern "C" {
 unsafe extern "C" {
     fn CGEventSourceSecondsSinceLastEventType(state: i32, event_type: u32) -> f64;
 }
+unsafe extern "C" {
+    fn dlsym(handle: *mut c_void, name: *const std::ffi::c_char) -> *mut c_void;
+    fn sysctlbyname(name: *const std::ffi::c_char, old: *mut c_void, old_len: *mut usize, new: *mut c_void, new_len: usize) -> i32;
+}
+const RTLD_DEFAULT: *mut c_void = -2isize as *mut c_void;
+/// kAXErrorAPIDisabled: macOS does not let us control this particular app.
+const AX_ERR_API_DISABLED: i32 = -25211;
 const HID_SYSTEM_STATE: i32 = 1;
 const EV_LEFT_MOUSE_DOWN: u32 = 1;
 const EV_RIGHT_MOUSE_DOWN: u32 = 3;
@@ -100,16 +107,61 @@ fn size_attr(el: &Owned, name: &str) -> Option<CGSize> {
     unsafe { AXValueGetValue(v.0, AX_VALUE_CGSIZE, &mut s as *mut _ as *mut c_void) }.then_some(s)
 }
 
+/// Allowed to control at least one app. From macOS 27.3 this is also true when the user
+/// allowed only some apps; see `trusted_everywhere`.
 pub fn trusted() -> bool {
     unsafe { AXIsProcessTrusted() }
 }
 
-/// Shows the system "would like to control this computer" prompt. That prompt adds EcoPrompt
-/// to the Accessibility list with its switch; it has its own "Open System Settings" button.
+/// A CFString constant that only newer systems have. Looked up while running, because
+/// linking to it would stop the app from starting on an older macOS.
+fn system_string(name: &std::ffi::CStr) -> Option<CFString> {
+    unsafe {
+        let p = dlsym(RTLD_DEFAULT, name.as_ptr()) as *const CFStringRef;
+        if p.is_null() || (*p).is_null() { None } else { Some(CFString::wrap_under_get_rule(*p)) }
+    }
+}
+
+/// macOS 27.3+: the option that asks about every app, not just one.
+fn all_apps_option() -> Option<(CFString, CFString)> {
+    Some((
+        system_string(c"kAXTrustedCheckOptionTargetBundleIdentifier")?,
+        system_string(c"kAXTrustedCheckTargetAllApplications")?,
+    ))
+}
+
+/// Allowed to control every app. Before macOS 27.3 there was no other kind of permission.
+pub fn trusted_everywhere() -> bool {
+    match all_apps_option() {
+        None => trusted(),
+        Some((key, all)) => {
+            let opts = CFDictionary::from_CFType_pairs(&[(key.as_CFType(), all.as_CFType())]);
+            unsafe { AXIsProcessTrustedWithOptions(opts.as_concrete_TypeRef() as *const c_void) }
+        }
+    }
+}
+
+/// The macOS version, such as "27.4".
+pub fn os_version() -> String {
+    let mut buf = [0u8; 32];
+    let mut len = buf.len();
+    let err = unsafe { sysctlbyname(c"kern.osproductversion".as_ptr(), buf.as_mut_ptr() as *mut c_void, &mut len, std::ptr::null_mut(), 0) };
+    if err != 0 {
+        return String::new();
+    }
+    String::from_utf8_lossy(&buf[..len.min(buf.len())]).trim_end_matches('\0').to_string()
+}
+
+/// Asks macOS for the permission. Up to macOS 27.2 this shows a system box that adds
+/// EcoPrompt to the list. From 27.3 macOS may show nothing; the user adds the app by hand.
 pub fn request_permission() {
     unsafe {
         let key = CFString::wrap_under_get_rule(kAXTrustedCheckOptionPrompt);
-        let opts = CFDictionary::from_CFType_pairs(&[(key.as_CFType(), CFBoolean::true_value().as_CFType())]);
+        let mut pairs = vec![(key.as_CFType(), CFBoolean::true_value().as_CFType())];
+        if let Some((target, all)) = all_apps_option() {
+            pairs.push((target.as_CFType(), all.as_CFType()));
+        }
+        let opts = CFDictionary::from_CFType_pairs(&pairs);
         AXIsProcessTrustedWithOptions(opts.as_concrete_TypeRef() as *const c_void);
     }
 }
@@ -122,7 +174,8 @@ pub fn clear_stale_permission(bundle_id: &str) {
     }
 }
 
-/// Opens System Settings at the Accessibility pane (only when the user asks for it).
+/// Opens System Settings at the list EcoPrompt has to be in (only when the user asks for
+/// it). This link leads to the right list on 27.3+ too, whatever Apple calls it there.
 pub fn open_settings() {
     let _ = std::process::Command::new("open")
         .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
@@ -149,11 +202,24 @@ fn app_element(pid: i32) -> Owned {
     // when asked. Done once per app.
     let mut guard = MANUAL_AX.lock().unwrap();
     let set = guard.get_or_insert_with(HashSet::new);
-    if set.insert(pid) {
+    if !set.contains(&pid) {
         let key = CFString::new("AXManualAccessibility");
-        unsafe { AXUIElementSetAttributeValue(app.0, key.as_concrete_TypeRef(), CFBoolean::true_value().as_CFTypeRef()) };
+        let err = unsafe { AXUIElementSetAttributeValue(app.0, key.as_concrete_TypeRef(), CFBoolean::true_value().as_CFTypeRef()) };
+        // Not allowed in this app yet: ask again once the user has allowed it.
+        if err != AX_ERR_API_DISABLED {
+            set.insert(pid);
+        }
     }
     app
+}
+
+/// macOS 27.3+: the user has not (yet) allowed EcoPrompt to control this app.
+fn blocked(app: &Owned) -> bool {
+    let key = CFString::new("AXRole");
+    let mut out: CFTypeRef = std::ptr::null();
+    let err = unsafe { AXUIElementCopyAttributeValue(app.0, key.as_concrete_TypeRef(), &mut out) };
+    drop(Owned(out));
+    err == AX_ERR_API_DISABLED
 }
 
 /// The text box `probe` last found (never a password field), kept so that reading it later
@@ -388,6 +454,9 @@ pub fn probe(pid: i32) -> Result<Field, String> {
         .and_then(|a| a.localizedName())
         .map(|n| n.to_string())
         .unwrap_or_else(|| "?".into());
+    if blocked(&app) {
+        return Err(format!("{name}: macOS has not allowed EcoPrompt in this app"));
+    }
     let el = focused_text_element(pid, &app).map_err(|e| format!("{name}: {e}"))?;
     let role = str_attr(&el, "AXRole").unwrap_or_else(|| "?".into());
     let subrole = str_attr(&el, "AXSubrole").unwrap_or_default();
@@ -414,6 +483,21 @@ pub fn probe(pid: i32) -> Result<Field, String> {
 /// to confirm an Insert. Never for secure fields, never logged. Order: the focused element
 /// the app reports, the box `probe` last found, then a fresh search.
 pub fn field_text(pid: i32) -> Option<String> {
+    str_attr(&text_box(pid)?, "AXValue")
+}
+
+/// Puts text in the focused field without the keyboard. Needed when the user allowed only
+/// some apps (macOS 27.3+), where macOS can drop simulated key presses. True means the app
+/// accepted it, not that the text is there: check with `field_text`.
+pub fn write_field(pid: i32, text: &str, replace: bool) -> bool {
+    let Some(el) = text_box(pid) else { return false };
+    let key = CFString::new(if replace { "AXValue" } else { "AXSelectedText" });
+    let val = CFString::new(text);
+    unsafe { AXUIElementSetAttributeValue(el.0, key.as_concrete_TypeRef(), val.as_CFTypeRef()) == 0 }
+}
+
+/// The focused text box of `pid`, never a password field.
+fn text_box(pid: i32) -> Option<Owned> {
     let app = app_element(pid);
     let is_text = |el: &Owned| str_attr(el, "AXRole").map(|r| is_text_role(&r)).unwrap_or(false);
     let el = attr(&app, "AXFocusedUIElement")
@@ -423,7 +507,7 @@ pub fn field_text(pid: i32) -> Option<String> {
     if str_attr(&el, "AXSubrole").as_deref() == Some("AXSecureTextField") {
         return None;
     }
-    str_attr(&el, "AXValue")
+    Some(el)
 }
 
 pub fn activate(pid: i32) -> bool {

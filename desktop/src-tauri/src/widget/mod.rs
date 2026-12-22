@@ -261,6 +261,12 @@ pub(crate) fn paste_landed<T: PartialEq>(before: Option<T>, after: Option<T>) ->
     Some(before? != after?)
 }
 
+/// An unconfirmed paste counts as done only when macOS lets us control every app. Otherwise
+/// it may have been dropped, and restoring the old clipboard would lose the user's text.
+pub(crate) fn counts_as_inserted(landed: Option<bool>, limited: bool) -> bool {
+    landed.unwrap_or(!limited)
+}
+
 pub(crate) fn front_app_pid() -> Option<i32> {
     os::front_pid()
 }
@@ -334,7 +340,7 @@ fn poll_loop(app: AppHandle) {
                 log::warn!("widget: Accessibility access was removed while running; widget is off until it is granted again");
                 st.revoked.store(true, Ordering::SeqCst);
                 crate::matrix::event("probe", json!({ "result": "none", "reason": "accessibility revoked" }));
-                crate::toast(&app, "EcoPrompt lost Accessibility access, so the widget is off. Re-grant it in Settings.", false);
+                crate::toast(&app, "EcoPrompt lost its macOS permission, so the widget is off. Allow it again in Settings.", false);
             }
             TrustChange::Granted => st.revoked.store(false, Ordering::SeqCst),
             TrustChange::Same => {}
@@ -379,7 +385,7 @@ fn poll_loop(app: AppHandle) {
                     Err(why) => {
                         if last_why != why {
                             *st.last_seen.lock().unwrap() = why.clone();
-                            log::debug!("widget: {why}");
+                            log::debug!("widget: {}", crate::matrix::log_reason(&why));
                             crate::matrix::event("probe", json!({ "result": "none", "reason": crate::matrix::scrub_reason(&why) }));
                             last_why = why;
                         }
@@ -537,7 +543,9 @@ pub(crate) async fn insert_into(app: &AppHandle, pid: i64, text: String, replace
     let previous = app.clipboard().read_text().ok();
     let prev_len = previous.as_ref().map(|p| p.chars().count());
     let prev_hash = if crate::matrix::enabled() { previous.as_ref().map(|p| fingerprint(p)) } else { None };
-    if let Err(e) = app.clipboard().write_text(text) {
+    // macOS 27.3+: with only some apps allowed, key presses can be dropped without an error.
+    let limited = !os::trusted_everywhere();
+    if let Err(e) = app.clipboard().write_text(text.clone()) {
         st.busy.store(false, Ordering::SeqCst);
         log::warn!("widget insert: clipboard write failed: {e}");
         return Err("Couldn't use the clipboard.".into());
@@ -556,7 +564,13 @@ pub(crate) async fn insert_into(app: &AppHandle, pid: i64, text: String, replace
         let before = if ok { os::field_text(target.pid as i32).map(|t| fingerprint(&t)) } else { None };
         let ok = ok && {
             std::thread::sleep(Duration::from_millis(90));
-            os::send_paste(replace)
+            // Try writing the field directly first; paste only if that provably did nothing.
+            let written = limited && os::write_field(target.pid as i32, &text, replace) && {
+                std::thread::sleep(Duration::from_millis(180));
+                let now = os::field_text(target.pid as i32).map(|t| fingerprint(&t));
+                paste_landed(before, now) == Some(true)
+            };
+            written || os::send_paste(replace)
         };
         // Confirm the paste changed the field when the app lets us read it (in-memory
         // compare only). If it provably did not, keep the optimized text on the clipboard
@@ -568,7 +582,7 @@ pub(crate) async fn insert_into(app: &AppHandle, pid: i64, text: String, replace
             if landed == Some(false) {
                 log::info!("widget insert: field did not change after paste; leaving text on the clipboard");
             }
-            landed != Some(false)
+            counts_as_inserted(landed, limited)
         };
         let mut restored: Option<bool> = None;
         if ok {
@@ -633,6 +647,25 @@ pub struct Status {
     /// Running as an installed app. False under `tauri dev`, where macOS gives the
     /// permission to the app that started us (Terminal, VS Code), not to EcoPrompt.
     bundled: bool,
+    /// False when the user allowed only some apps (macOS 27.3+).
+    everywhere: bool,
+    /// What this macOS calls the list in Privacy & Security that EcoPrompt has to be in.
+    pane: &'static str,
+    /// macOS 27.3+: the user adds the app to the list by hand and picks which apps it may use.
+    add_by_hand: bool,
+}
+
+/// The name of the settings list by macOS version, and whether apps are added by hand.
+pub(crate) fn permission_pane(version: &str) -> (&'static str, bool) {
+    let mut n = version.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    let v = (n.next().unwrap_or(0), n.next().unwrap_or(0));
+    if v >= (27, 3) {
+        ("System & App Protection Override", true)
+    } else if v >= (27, 0) {
+        ("Device Control and Data Access", false)
+    } else {
+        ("Accessibility", false)
+    }
 }
 
 /// Is this program inside a Mac .app bundle?
@@ -646,6 +679,7 @@ fn bundled() -> bool {
 
 #[tauri::command]
 pub fn widget_status(app: AppHandle) -> Status {
+    let (pane, add_by_hand) = permission_pane(&os::os_version());
     Status {
         enabled: state(&app).enabled.load(Ordering::Relaxed),
         trusted: os::trusted(),
@@ -653,6 +687,9 @@ pub fn widget_status(app: AppHandle) -> Status {
         last_seen: state(&app).last_seen.lock().unwrap().clone(),
         revoked: state(&app).revoked.load(Ordering::Relaxed),
         bundled: bundled(),
+        everywhere: os::trusted_everywhere(),
+        pane,
+        add_by_hand,
     }
 }
 
@@ -678,11 +715,16 @@ pub fn request_accessibility(app: AppHandle) {
     // An unsigned app gets a new identity with every update, and macOS keeps the old
     // entry: its switch looks on but no longer counts. Not trusted means any entry we have
     // is off or outdated, so clear it and let macOS add a fresh one. Not under `tauri dev`:
-    // that would clear the installed app's entry instead.
-    if bundled() && !os::trusted() {
+    // that would clear the installed app's entry instead. Not on macOS 27.3+ either: there
+    // macOS does not add the app back by itself, so the user would lose their choices.
+    let (_, add_by_hand) = permission_pane(&os::os_version());
+    if bundled() && !add_by_hand && !os::trusted() {
         os::clear_stale_permission(&app.config().identifier);
     }
     os::request_permission();
+    if add_by_hand {
+        os::open_settings();
+    }
 }
 
 #[tauri::command]
@@ -693,6 +735,26 @@ pub fn open_accessibility_settings() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn permission_list_name_follows_the_macos_version() {
+        assert_eq!(permission_pane("15.8"), ("Accessibility", false));
+        assert_eq!(permission_pane("26.4.1"), ("Accessibility", false));
+        assert_eq!(permission_pane("27.0"), ("Device Control and Data Access", false));
+        assert_eq!(permission_pane("27.2.1"), ("Device Control and Data Access", false));
+        assert_eq!(permission_pane("27.3"), ("System & App Protection Override", true));
+        assert_eq!(permission_pane("27.4"), ("System & App Protection Override", true));
+        assert_eq!(permission_pane("28.0"), ("System & App Protection Override", true));
+        assert_eq!(permission_pane(""), ("Accessibility", false));
+    }
+
+    #[test]
+    fn an_unconfirmed_paste_only_counts_with_access_to_every_app() {
+        assert!(counts_as_inserted(Some(true), true));
+        assert!(!counts_as_inserted(Some(false), false));
+        assert!(counts_as_inserted(None, false));
+        assert!(!counts_as_inserted(None, true));
+    }
 
     #[test]
     fn only_an_app_bundle_counts_as_installed() {
