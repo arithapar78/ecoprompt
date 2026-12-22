@@ -18,6 +18,9 @@ let chartRange = 'day';   // 'day'  | 'week'
 let logScale = null;
 let logUserSet = false;
 
+// Dev-only sample data, see buildMock(). Up here because a #history link renders at once.
+const MOCK = new URLSearchParams(location.search).get('mock');
+
 // Series hidden via legend clicks, keyed by site key.
 const hiddenSeries = new Set();
 
@@ -98,7 +101,6 @@ applyHash();
 // Enabled only by an explicit ?mock=<scenario> on the options page URL, so it
 // can never affect a normal install.
 
-const MOCK = new URLSearchParams(location.search).get('mock');
 
 function buildMock(name) {
   const now = Date.now();
@@ -699,6 +701,12 @@ document.getElementById('clear-btn').addEventListener('click', async () => {
 
 document.getElementById('about-version').textContent =
   `Version ${chrome.runtime.getManifest().version}`;
+
+const energyToggle = document.getElementById('energy-toggle');
+const showEnergyChoice = () => ecoGetEnergyChoice().then((on) => { energyToggle.checked = on === true; });
+showEnergyChoice();
+energyToggle.addEventListener('change', () => ecoSetEnergyChoice(energyToggle.checked));
+chrome.storage.onChanged.addListener((changes) => { if (changes.ecoPromptEnergy) showEnergyChoice(); });
 
 const shareToggle = document.getElementById('share-toggle');
 window.ecoGetShareConsent().then((on) => { shareToggle.checked = on; });

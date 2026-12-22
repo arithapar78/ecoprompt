@@ -224,7 +224,7 @@
         <div class="about-card">
           <div class="about-card-title">What it does</div>
           <ul class="about-list">
-            <li>Tracks browser energy use in real time across all tabs</li>
+            <li>Estimates the energy used by the page you are on</li>
             <li>Detects AI platforms and adds backend inference cost</li>
             <li>Optimizes prompts to reduce token count and energy</li>
             <li>Compares your AI usage to real-world equivalents</li>
@@ -233,10 +233,13 @@
         <div class="about-card">
           <div class="about-card-title">Privacy</div>
           <ul class="about-list">
-            <li>Energy history is stored locally via <code>chrome.storage.local</code></li>
             <li>Your prompts are optimized in your browser and the text is never sent anywhere</li>
-            <li>History is capped at 2,880 samples (about 24 hours), plus daily totals</li>
           </ul>
+          <label class="share-toggle">
+            <input type="checkbox" id="energy-toggle" />
+            <span>Estimate energy on the pages I use</span>
+          </label>
+          <p class="share-note">Looks at the address and title of the page you are on, and how large and busy it is. Keeps the site name, the time and the estimated watts on this computer: about 24 hours of samples and 30 days of daily totals. Never sent. Clear History on the Energy History tab deletes them.</p>
           <label class="share-toggle">
             <input type="checkbox" id="share-toggle" />
             <span>Share anonymous token counts</span>
@@ -281,6 +284,7 @@
   <script src="../lib/prompt-generator.js"></script>
   <script src="../lib/api.js"></script>
   <script src="../lib/analytics-tracker.js"></script>
+  <script src="../lib/energy-consent.js"></script>
   <script src="../lib/optimizer-ui.js"></script>
   <script src="chart.js"></script>
   <script src="options.js"></script>

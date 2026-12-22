@@ -1,15 +1,13 @@
 {
   "manifest_version": 3,
   "name": "EcoPrompt",
-  "version": "10.1.3",
-  "description": "Minimal prompt optimizer and usage tracker.",
+  "version": "10.2.0",
+  "description": "Shorten AI prompts in your browser and see an estimate of the energy your pages use.",
 
   "permissions": [
-    "activeTab",
     "tabs",
     "storage",
-    "alarms",
-    "scripting"
+    "alarms"
   ],
 
   "host_permissions": [
@@ -22,7 +20,6 @@
 
   "content_scripts": [
     {
-      "id": "eco-metrics",
       "matches": ["http://*/*", "https://*/*"],
       "exclude_matches": [
         "https://chrome.google.com/webstore/*",

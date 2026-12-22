@@ -64,6 +64,17 @@ button, input, textarea { font-family: inherit; }
   background: repeating-linear-gradient(-63deg, var(--eco-cut) 0 2px, transparent 2px 6px);
 }
 
+/* The one-time question about energy estimates (lib/energy-consent.js). */
+.eco-ask { width: min(440px, calc(100% - 32px)); box-sizing: border-box; padding: 24px; font-size: 14px; line-height: 1.5; color: var(--eco-text-1); background: var(--eco-surface); border: 1px solid var(--eco-border); border-radius: var(--eco-r-card); }
+.eco-ask::backdrop { background: rgba(0, 0, 0, .5); }
+.eco-ask h2 { margin: 0; font-size: 20px; line-height: 1.2; letter-spacing: -.02em; }
+.eco-ask h2[tabindex]:focus-visible { outline: none; }
+.eco-ask p { margin: 12px 0 0; }
+.eco-ask-note { color: var(--eco-text-2); }
+.eco-ask-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.eco-ask-actions button { padding: 9px 18px; font-size: 14px; font-weight: 700; cursor: pointer; color: var(--eco-accent); background: transparent; border: 1px solid var(--eco-border); border-radius: var(--eco-r-btn); }
+.eco-ask-actions [data-answer="yes"] { color: var(--eco-accent-ink); background: var(--eco-accent); border-color: var(--eco-accent); }
+
 :is(button, a, input, textarea, [tabindex]):focus-visible { outline: 2px solid var(--eco-accent); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) {

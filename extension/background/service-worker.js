@@ -44,65 +44,33 @@ chrome.runtime.onSuspend.addListener(() => {
   flushToLocal();
 });
 
-// ── Per-site disable list ──────────────────────────────────────────────────
-// User-editable escape hatch: hostnames in ecoDisabledSites never get the
-// content script. Applied by re-registering the manifest-declared script with
-// an updated excludeMatches, so a site that the extension breaks can be opted
-// out without uninstalling.
+// ── Energy estimates on or off ─────────────────────────────────────────────
+// Nothing about the user's pages is looked at or kept until they say yes (see
+// lib/energy-consent.js). The content script checks the same key; this is the second lock.
 
-const CONTENT_SCRIPT_ID = 'eco-metrics';
-
-/** Turn stored hostnames into match patterns. */
-function siteToPatterns(host) {
-  const clean = String(host).trim().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
-  if (!clean || clean.includes('*')) return [];
-  return [`https://${clean}/*`, `http://${clean}/*`,
-          `https://*.${clean}/*`, `http://*.${clean}/*`];
-}
-
-async function applyDisabledSites() {
-  let sites = [];
-  try {
-    const { ecoDisabledSites } = await chrome.storage.local.get('ecoDisabledSites');
-    if (Array.isArray(ecoDisabledSites)) sites = ecoDisabledSites;
-  } catch (_) { return; }
-
-  const excludeMatches = sites.flatMap(siteToPatterns);
-
-  try {
-    const registered = await chrome.scripting.getRegisteredContentScripts({
-      ids: [CONTENT_SCRIPT_ID],
-    });
-    const update = {
-      id: CONTENT_SCRIPT_ID,
-      matches: ['http://*/*', 'https://*/*'],
-      excludeMatches: excludeMatches.length ? excludeMatches : undefined,
-      js: ['content/content-script.js'],
-      runAt: 'document_idle',
-      allFrames: false,
-    };
-    if (registered.length) {
-      await chrome.scripting.updateContentScripts([update]);
-    } else {
-      await chrome.scripting.registerContentScripts([update]);
-    }
-  } catch (_) {
-    // Registration can fail if the manifest-declared script owns the id on some
-    // Chrome versions; the manifest entry stays active either way.
-  }
-}
+let energyOn = false;
+const energyReady = chrome.storage.local.get('ecoPromptEnergy')
+  .then((s) => { energyOn = s.ecoPromptEnergy === true; });
 
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.ecoDisabledSites) applyDisabledSites();
+  if (area !== 'local' || !changes.ecoPromptEnergy) return;
+  energyOn = changes.ecoPromptEnergy.newValue === true;
+  if (!energyOn) {
+    for (const map of [tabMetrics, tabAI, tabTotalWatts, tabInfo]) {
+      for (const id of Object.keys(map)) delete map[id];
+    }
+  }
 });
 
-chrome.runtime.onStartup.addListener(applyDisabledSites);
-chrome.runtime.onInstalled.addListener(applyDisabledSites);
+// First install: open Settings, where the question appears.
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === 'install') chrome.runtime.openOptionsPage();
+});
 
 // ── Tab metadata cache ─────────────────────────────────────────────────────
 
 function cacheTab(tab) {
-  if (!tab || tab.id == null) return;
+  if (!energyOn || !tab || tab.id == null) return;
   tabInfo[tab.id] = { url: tab.url, title: tab.title };
 }
 
@@ -200,50 +168,55 @@ async function resolveAIWatts(tabId) {
 
 // ── Message handler ────────────────────────────────────────────────────────
 
+/** Turn one page report into watts and, for the tab in use, a history entry. */
+function recordMetrics(message, sender) {
+  const tabId = sender.tab.id;
+
+  // Record first-seen time for duration estimation
+  if (!tabStartTime[tabId]) tabStartTime[tabId] = Date.now();
+
+  tabMetrics[tabId] = message.metrics;
+
+  // Compute frontend watts, then fold in AI backend watts asynchronously.
+  const frontendWatts = estimateWatts(message.metrics);
+
+  resolveAIWatts(tabId).then((ai) => {
+    const totalWatts = frontendWatts + ai.aiWatts;
+
+    // Cache for GET_METRICS on every tab, so the popup works wherever it opens.
+    tabAI[tabId] = {
+      aiWatts:       ai.aiWatts,
+      aiWaterLPerHr: ai.aiWaterLPerHr,
+      aiCo2GPerHr:   ai.aiCo2GPerHr,
+      frontendWatts,
+      modelKey:  ai.modelKey,
+      modelName: ai.modelName,
+      platform:  ai.platform,
+    };
+    tabTotalWatts[tabId] = totalWatts;
+
+    // Persist only the tab the user is actually looking at. Writing history
+    // for every open tab would interleave unrelated sites into one series.
+    // The content script already gates on visibility, but it allows a
+    // 60 s "recently visible" grace window, so the focus check still matters.
+    // appendWatts only touches memory + storage.session; the write through to
+    // storage.local happens on the flush alarm.
+    if (sender.tab.active) {
+      chrome.windows.get(sender.tab.windowId)
+        .then((win) => {
+          if (win.focused) appendWatts(totalWatts, ai.site);
+        })
+        .catch(() => {});
+    }
+  });
+}
+
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   // Content script pushes page metrics.
   if (message.type === 'PAGE_METRICS' && sender.tab?.id != null) {
-    const tabId = sender.tab.id;
-
-    // Record first-seen time for duration estimation
-    if (!tabStartTime[tabId]) tabStartTime[tabId] = Date.now();
-
-    tabMetrics[tabId] = message.metrics;
-
-    // Compute frontend watts, then fold in AI backend watts asynchronously.
-    const frontendWatts = estimateWatts(message.metrics);
-
-    resolveAIWatts(tabId).then((ai) => {
-      const totalWatts = frontendWatts + ai.aiWatts;
-
-      // Cache for GET_METRICS on every tab, so the popup works wherever it opens.
-      tabAI[tabId] = {
-        aiWatts:       ai.aiWatts,
-        aiWaterLPerHr: ai.aiWaterLPerHr,
-        aiCo2GPerHr:   ai.aiCo2GPerHr,
-        frontendWatts,
-        modelKey:  ai.modelKey,
-        modelName: ai.modelName,
-        platform:  ai.platform,
-      };
-      tabTotalWatts[tabId] = totalWatts;
-
-      // Persist only the tab the user is actually looking at. Writing history
-      // for every open tab would interleave unrelated sites into one series.
-      // The content script already gates on visibility, but it allows a
-      // 60 s "recently visible" grace window, so the focus check still matters.
-      // appendWatts only touches memory + storage.session; the write through to
-      // storage.local happens on the flush alarm.
-      if (sender.tab.active) {
-        chrome.windows.get(sender.tab.windowId)
-          .then((win) => {
-            if (win.focused) appendWatts(totalWatts, ai.site);
-          })
-          .catch(() => {});
-      }
-    });
-
+    // Wait for the saved choice: this message may be what woke the worker.
+    energyReady.then(() => { if (energyOn) recordMetrics(message, sender); });
     sendResponse({ ok: true });
   }
 

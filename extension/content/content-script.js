@@ -304,6 +304,7 @@
    * hidden or unfocused tab is pure waste — it wakes the worker for nothing.
    */
   function shouldReport() {
+    if (!energyOn) return false;
     if (document.visibilityState !== 'visible') return false;
     if (document.hasFocus()) return true;
     return Date.now() - lastVisibleAt < RECENT_VISIBLE_MS;
@@ -344,6 +345,11 @@
     reportTimer = setInterval(onReportTick, REPORT_PERIOD_MS);
   }
 
+  function stopAll() {
+    stopSampling();
+    stopReporting();
+  }
+
   function stopReporting() {
     if (reportTimer !== null) { clearInterval(reportTimer); reportTimer = null; }
   }
@@ -352,9 +358,9 @@
   // only the observer stopped, so every background tab still woke the service
   // worker on its own schedule.
   document.addEventListener('visibilitychange', () => {
+    if (!energyOn) return;
     if (document.visibilityState === 'hidden') {
-      stopSampling();
-      stopReporting();
+      stopAll();
     } else {
       lastVisibleAt = Date.now();
       startSampling();
@@ -368,9 +374,12 @@
   // Zero main-thread work between document_idle and load: everything below is
   // armed only after `load`, and then only once the browser is idle.
 
+  let perfStarted = false;
+
   function begin() {
+    if (!energyOn) return; // switched off again during the settle delay
     updateElementFlags();
-    startPerfObserver();
+    if (!perfStarted) { perfStarted = true; startPerfObserver(); }
     if (document.visibilityState === 'visible') {
       startSampling();
       startReporting();
@@ -386,9 +395,27 @@
     whenIdle(() => setTimeout(begin, SETTLE_DELAY_MS));
   }
 
-  readKillSwitch().then(() => {
-    if (document.readyState === 'complete') afterLoad();
+  // Off until the user says yes (lib/energy-consent.js): nothing is measured before that.
+  // Turning it on or off later takes effect on open pages without a reload.
+  let energyOn = false;
+
+  function setEnergy(on) {
+    if (on === energyOn) return;
+    energyOn = on;
+    if (!on) stopAll();
+    else if (document.readyState === 'complete') afterLoad();
     else window.addEventListener('load', afterLoad, { once: true });
+  }
+
+  readKillSwitch().then(() => {
+    if (!chrome.runtime?.id) return;
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.ecoPromptEnergy) setEnergy(changes.ecoPromptEnergy.newValue === true);
+    });
+    chrome.storage.local.get('ecoPromptEnergy', (res) => {
+      void chrome.runtime.lastError;
+      setEnergy(res?.ecoPromptEnergy === true);
+    });
   });
 
 })();
