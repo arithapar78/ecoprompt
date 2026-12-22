@@ -277,6 +277,18 @@ fn get_settings(app: AppHandle) -> settings::Settings {
     settings::load(&settings_path(&app))
 }
 
+/// Light or dark for every EcoPrompt window; `None` follows the computer. The pages need
+/// nothing else: their `prefers-color-scheme` rules follow the app's theme.
+#[tauri::command]
+fn set_theme(app: AppHandle, theme: Option<tauri::Theme>) -> Result<(), String> {
+    let path = settings_path(&app);
+    let mut s = settings::load(&path);
+    s.theme = theme;
+    settings::save(&path, &s).map_err(|e| format!("Couldn't save settings: {e}"))?;
+    app.set_theme(theme);
+    Ok(())
+}
+
 /// macOS: whether to hide the Dock icon while the main window is closed.
 #[tauri::command]
 fn set_hide_dock(app: AppHandle, enabled: bool) -> Result<(), String> {
@@ -697,6 +709,7 @@ pub fn run() {
             telemetry::telemetry_set_consent,
             telemetry::telemetry_reset_id,
             set_hide_dock,
+            set_theme,
             get_energy_snapshot,
             get_history,
             get_diagnostics,
@@ -743,6 +756,9 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             apply_log_level(debug_wanted(&handle));
+            if let Some(theme) = settings::load(&settings_path(&handle)).theme {
+                handle.set_theme(Some(theme));
+            }
             let data_dir = handle.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("ecoprompt"));
             app.manage(monitor::Monitor::new(&data_dir));
             app.manage(telemetry::Telemetry::new(&data_dir));

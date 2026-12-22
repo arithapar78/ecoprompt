@@ -1,5 +1,6 @@
 /* EcoPrompt Desktop UI. Same look as the Chrome extension (extension/lib/theme.css: change
-   both). The OS decides light or dark via prefers-color-scheme. CSS custom properties only. */
+   both). Light or dark comes from prefers-color-scheme: the OS, or the top bar switch, which sets
+   the theme of the whole app (`set_theme` in lib.rs). CSS custom properties only. */
 @font-face {
   font-family: "Recursive"; font-weight: 400 900; font-style: normal; font-display: swap;
   src: url("fonts/recursive.woff2") format("woff2");
@@ -118,6 +119,9 @@ html.mac .topbar { padding-left: 84px; }   /* room for the traffic lights */
 .top-right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 .icon-tab { padding: 8px; background: var(--eco-surface); border: 1px solid var(--eco-border); }
 .icon-tab[aria-selected="true"] { background: var(--eco-accent); }
+/* The theme button shows what a click gives you: moon in light, sun in dark. */
+.i-sun { display: none; }
+@media (prefers-color-scheme: dark) { .i-sun { display: block; } .i-moon { display: none; } }
 .chip {
   display: inline-flex;
   align-items: center;
