@@ -14,7 +14,7 @@
     <header class="page-header">
       <div class="page-branding">
         <svg class="eco-mark" viewBox="0 0 24 24" aria-hidden="true"><mask id="eco-cut-3"><rect width="24" height="24" fill="#fff"/><path d="M8.2 8.8 L11.5 11.9 L8.2 15 M13 15.3 H15" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></mask><path mask="url(#eco-cut-3)" fill="currentColor" d="M4.3 19.9 C2.8 10 8.9 2.9 21 2.8 C21.5 14.8 15.1 21.7 5.7 19.9 L3.6 22 A1.1 1.1 0 0 1 2 20.4 L4.2 18.2 Z"/></svg>
-        <h1 class="eco-word">EcoPrompt</h1>
+        <h1 class="eco-word">Eco<b>Prompt</b></h1>
       </div>
       <button id="theme-toggle" class="theme-toggle" type="button" title="Toggle light/dark mode" aria-label="Toggle light/dark mode">
           <svg class="ico-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
@@ -34,12 +34,12 @@
     <!-- Optimizer UI is rendered by lib/optimizer-ui.js — the same module the
          popup mounts, so the two surfaces cannot drift apart. -->
     <div id="tab-optimizer" class="tab-panel hidden">
-      <div class="tab-head"><h2 class="eco-title">Prompt optimizer<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M5 13 C 60 6, 110 19, 165 12 S 255 8, 295 14"/></svg></h2></div>
+      <div class="tab-head"><h2 class="eco-title">Prompt optimizer</h2></div>
       <div id="optimizer-mount"></div>
     </div>
 
     <div id="tab-history" class="tab-panel active">
-      <div class="tab-head"><h2 class="eco-title">Energy history<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M5 13 C 60 6, 110 19, 165 12 S 255 8, 295 14"/></svg></h2></div>
+      <div class="tab-head"><h2 class="eco-title">Energy history</h2></div>
 
       <div class="panel-actions">
         <div class="seg-group" role="tablist" aria-label="Chart type">
@@ -106,7 +106,7 @@
 
     <!-- ── Tab: Accuracy Validation ─────────────────────────────────────── -->
     <div id="tab-accuracy" class="tab-panel hidden">
-      <div class="tab-head"><h2 class="eco-title">Accuracy<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M5 13 C 60 6, 110 19, 165 12 S 255 8, 295 14"/></svg></h2></div>
+      <div class="tab-head"><h2 class="eco-title">Accuracy</h2></div>
 
       <div class="info-section">
         <h2 class="section-title">How Energy Is Estimated</h2>
@@ -209,12 +209,12 @@
 
     <!-- ── Tab: About ────────────────────────────────────────────────────── -->
     <div id="tab-about" class="tab-panel hidden">
-      <div class="tab-head"><h2 class="eco-title">About<svg viewBox="0 0 300 24" preserveAspectRatio="none" aria-hidden="true"><path pathLength="1" d="M5 13 C 60 6, 110 19, 165 12 S 255 8, 295 14"/></svg></h2></div>
+      <div class="tab-head"><h2 class="eco-title">About</h2></div>
 
       <div class="about-hero">
         <img src="../assets/logo.png" class="about-logo" alt="EcoPrompt logo" />
         <div class="about-hero-text">
-          <div class="about-name eco-word">EcoPrompt</div>
+          <div class="about-name eco-word">Eco<b>Prompt</b></div>
           <div class="about-version" id="about-version">Version</div>
           <div class="about-tagline">Minimal prompt optimizer and energy tracker for AI tools.</div>
         </div>

@@ -487,7 +487,7 @@
   function drawGrid(g, theme, ticks, labels) {
     const { ctx, left, top, width, height } = g;
     ctx.save();
-    ctx.font = '11px Figtree, -apple-system, system-ui, sans-serif';
+    ctx.font = '11px Recursive, -apple-system, system-ui, sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
 
@@ -522,7 +522,7 @@
     if (stamps.length === 0) return;
     const { ctx, H, left, width } = g;
     ctx.save();
-    ctx.font = '11px Figtree, -apple-system, system-ui, sans-serif';
+    ctx.font = '11px Recursive, -apple-system, system-ui, sans-serif';
     ctx.fillStyle = theme.faint;
     ctx.textBaseline = 'alphabetic';
 
@@ -779,7 +779,7 @@
       ctx.globalCompositeOperation = 'source-over';
 
       // Labels: inline for fat slices, leader lines for thin ones.
-      ctx.font = '11px Figtree, -apple-system, system-ui, sans-serif';
+      ctx.font = '11px Recursive, -apple-system, system-ui, sans-serif';
       ctx.textBaseline = 'middle';
       let b0 = -Math.PI / 2;
       for (const s of slices) {
@@ -816,9 +816,9 @@
     // Centre total.
     ctx.textAlign = 'center';
     ctx.fillStyle = theme.total;
-    ctx.font = '600 17px Figtree, -apple-system, system-ui, sans-serif';
+    ctx.font = '600 17px Recursive, -apple-system, system-ui, sans-serif';
     ctx.fillText(formatValue(total, total), cx, cy - 5);
-    ctx.font = '11px Figtree, -apple-system, system-ui, sans-serif';
+    ctx.font = '11px Recursive, -apple-system, system-ui, sans-serif';
     ctx.fillStyle = theme.faint;
     ctx.fillText('Wh total', cx, cy + 12);
 
@@ -842,7 +842,7 @@
     ctx.moveTo(left, Math.round(top + height) + 0.5);
     ctx.lineTo(left + width, Math.round(top + height) + 0.5);
     ctx.stroke();
-    ctx.font = '11px Figtree, -apple-system, system-ui, sans-serif';
+    ctx.font = '11px Recursive, -apple-system, system-ui, sans-serif';
     ctx.fillStyle = theme.label;
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';

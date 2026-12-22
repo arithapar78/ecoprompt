@@ -69,6 +69,7 @@
               <button type="button" class="eco-opt-copy" data-eco="copy">Copy</button>
             </div>
             <div class="eco-opt-output" data-eco="output"></div>
+            <div class="eco-trim" data-eco="trim" aria-hidden="true"></div>
 
             <div class="eco-opt-statgrid">
               <div class="eco-opt-stat">
@@ -195,6 +196,7 @@
           q('tok-after').textContent     = stats.optimizedTokens;
           q('tok-saved').textContent     = stats.tokensSaved;
           q('reduction').textContent     = `${stats.percentReduction}%`;
+          q('trim').style.setProperty('--kept', `${100 - stats.percentReduction}%`);
           q('words-removed').textContent = `${stats.wordsRemoved} words`;
 
           const f = formatSavings(stats);

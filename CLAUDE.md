@@ -32,7 +32,7 @@ This is a Manifest V3 Chrome extension with no external dependencies or bundler.
 | `lib/ai-energy-database.js` | AI site detection patterns + `AIEnergyManager` class |
 | `lib/storage.js` | `appendWatts` / `readHistory` / `clearHistory` against `chrome.storage.local` |
 | `lib/optimizer-ui.js` | **Shared** optimizer UI mounted by BOTH popup and Settings page — input, metrics, output, Copy, backend event. One implementation, two mount points |
-| `lib/theme.css` | The look: Figtree font (bundled in `assets/fonts/`), every color as an `--eco-*` token, wordmark, titles, motion. Loaded first by the popup and Settings page. `popup.css` / `options.css` only alias these tokens; never put a color in them |
+| `lib/theme.css` | The look: Recursive font (bundled in `assets/fonts/`), every color and corner shape as an `--eco-*` token, wordmark, titles, trim bar. Loaded first by the popup and Settings page. `popup.css` / `options.css` only alias these tokens; never put a color in them |
 | `lib/optimizer-ui.css` | Styles for the shared optimizer; no hardcoded colors, only `--eco-*` vars |
 | `lib/analytics-tracker.js` | Anonymous counts, **opt-in only**: uploads nothing unless the user turned on "Share anonymous token counts" (Settings, About). Never set `ecoPromptShareCounts` from code; the old auto-enabled key is ignored and removed |
 | `popup/popup.js` | Reads `totalWatts` from SW; does NOT re-estimate. Mounts `optimizer-ui` lazily |
@@ -78,6 +78,8 @@ Do not add: premium access, full analytics dashboard, OODA agent, pattern recogn
 
 - Logo sources are the SVGs in `design/logo/`. Regenerate PNGs with `npm run tauri icon` in `desktop/` (see `desktop/README.md`); do not edit PNGs by hand. `small.svg` is for 16 and 32 px, `mark.svg` is the one-color version used inside the UI and for the Mac menu bar.
 - The extension theme (`extension/lib/theme.css`) and the desktop theme (top of `desktop/src/styles.css`) are two copies with the same values. Change both.
+- EcoPrompt's own look, not DebateIt's: no cream paper, ruled lines, hand-drawn underlines or full stop after the name. What makes it ours: leaf corners (`--eco-r-card`, `--eco-r-btn`: round top-left and bottom-right, like the logo), prompt text in the monospace cut of Recursive, the trim bar (`.eco-trim`: solid = kept, hatched = cut), and one dark readout panel for live watts. Amber (`--eco-spark`, `--eco-cut`) is only for power and cut words.
+- `recursive.woff2` is a subset of Recursive (basic Latin, weights 400 to 900, monospace axis kept). `--eco-mono` always goes with `font-variation-settings: "MONO" 1`.
 - Fonts are bundled. Never load fonts, icons or scripts from the internet. No looping animations: this is a power-saving app.
 - Inline marks use an SVG mask; every mask ID on a page must be unique.
 

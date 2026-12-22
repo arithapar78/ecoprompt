@@ -7,7 +7,7 @@ body.w { margin: 0; padding: 0; display: block; }
   top: 6px;
   width: 36px;
   height: 36px;
-  border-radius: 50%;
+  border-radius: 62% 8% 62% 8%;   /* the logo's leaf */
   border: 0;
   padding: 0;
   display: grid;
@@ -33,7 +33,7 @@ body.collapsed .panel { display: none; }
   background: var(--eco-surface-solid);
   border: 1px solid var(--eco-border);
   gap: 8px;
-  border-radius: 16px;
+  border-radius: var(--eco-r-card);
   font-size: 13px;
   animation: pop .2s var(--eco-ease) both;
   box-shadow: 0 3px 9px rgba(0, 0, 0, .14);
@@ -43,7 +43,7 @@ body.collapsed .panel { display: none; }
 .p-head { display: flex; align-items: center; gap: 10px; }
 .p-title { font-weight: 650; display: inline-flex; align-items: center; gap: 8px; flex: 1; }
 
-.x { background: var(--eco-surface-2); border: 0; border-radius: 50%; width: 24px; height: 24px; display: grid; place-items: center; color: var(--eco-text-2); cursor: pointer; }
+.x { background: var(--eco-surface-2); border: 0; border-radius: 8px 2px 8px 2px; width: 24px; height: 24px; display: grid; place-items: center; color: var(--eco-text-2); cursor: pointer; }
 .x:hover { color: var(--eco-text-1); }
 .w-ta { flex: 1; resize: none; min-height: 56px; }
 .w-out { min-height: 0; overflow: auto; resize: none; max-height: 84px; }
@@ -61,11 +61,12 @@ body.tray .panel { display: flex; }
 body.tray #w-grab { display: none; }
 
 /* ── New look: states and pieces the old sheet did not have ── */
-.orb .eco-mark { width: 22px; height: 22px; color: inherit; }
+.orb svg { width: 24px; height: 24px; }
 .orb:active { transform: scale(.94); }
 .panel .btn { font-size: 13px; padding: 8px 16px; flex: none; }
 .panel .ghost { font-size: 13px; padding: 6px 14px; flex: none; }
-.panel .textarea { font-size: 13px; padding: 10px 12px; }
-.panel .output { font-size: 13px; padding: 8px 12px; }
+.panel .textarea { font-size: 12px; padding: 10px 12px; }
+.panel .eco-trim { height: 8px; }
+.panel .output { font-size: 12px; padding: 8px 12px; }
 .p-title .eco-mark { width: 20px; height: 20px; }
 .p-title .eco-word { font-size: 16px; }

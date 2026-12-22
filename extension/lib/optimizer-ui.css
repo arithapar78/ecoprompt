@@ -44,7 +44,7 @@
 .eco-opt-card {
   background: var(--eco-surface);
   border: 1px solid var(--eco-border);
-  border-radius: 16px;
+  border-radius: var(--eco-r-card);
   box-shadow: var(--eco-shadow);
   padding: 16px;
 }
@@ -52,7 +52,7 @@
 .eco-opt-label {
   display: block;
   margin-bottom: 8px;
-  font-family: var(--eco-mono);
+  font-family: var(--eco-mono); font-variation-settings: "MONO" 1;
   font-size: 11px;
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -71,8 +71,9 @@
   background: var(--eco-surface-2);
   color: var(--eco-text-1);
   font: inherit;
+  font-family: var(--eco-mono); font-variation-settings: "MONO" 1;
   line-height: 1.5;
-  border-radius: 12px;
+  border-radius: var(--eco-r-field);
   padding: 12px;
   font-size: 14px;
 }
@@ -111,14 +112,14 @@
   color: var(--eco-accent-ink);
   font: inherit;
   cursor: pointer;
-  border-radius: 999px;
+  border-radius: var(--eco-r-btn);
   font-weight: 700;
   font-size: 14px;
   padding: 12px 20px;
   transition: background-color .18s, box-shadow .18s, transform .18s;
 }
 
-.eco-opt-btn:hover:not(:disabled) { filter: none; background: var(--eco-accent-strong); transform: translateY(-1px); box-shadow: 0 6px 16px color-mix(in srgb, var(--eco-accent) 28%, transparent); }
+.eco-opt-btn:hover:not(:disabled) { filter: none; background: var(--eco-accent-strong); transform: translateY(-1px); }
 
 .eco-opt-btn:focus-visible {
   outline: 2px solid var(--eco-accent-ring);
@@ -141,7 +142,7 @@
   font: inherit;
   font-size: var(--eco-fs-label, 11px);
   cursor: pointer;
-  border-radius: 999px;
+  border-radius: var(--eco-r-btn);
   background: transparent;
   color: var(--eco-accent);
   font-weight: 700;
@@ -159,7 +160,7 @@
 /* ── Output ─────────────────────────────────────────────────────────────── */
 
 .eco-opt-output {
-  margin: 10px 0 14px;
+  margin: 10px 0;
   padding: 10px;
   background: var(--eco-surface-2);
   border: 1px solid var(--eco-border);
@@ -169,10 +170,11 @@
   overflow-wrap: anywhere;
   max-height: 320px;
   overflow-y: auto;
-  border-radius: 12px;
-  border-left: 3px solid var(--eco-accent);
+  border-radius: var(--eco-r-field);
   font-size: 14px;
 }
+
+.eco-opt .eco-trim { margin-bottom: 14px; }
 
 /* ── Metrics ────────────────────────────────────────────────────────────── */
 
@@ -194,7 +196,7 @@
   flex-direction: column;
   gap: 3px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--eco-r-field);
 }
 
 .eco-opt-stat--wide { grid-column: 1 / -1; }
@@ -202,7 +204,7 @@
 .eco-opt-stat--accent { border-color: var(--eco-accent); background: var(--eco-accent-soft); }
 
 .eco-opt-stat-label {
-  font-family: var(--eco-mono);
+  font-family: var(--eco-mono); font-variation-settings: "MONO" 1;
   font-size: 11px;
   letter-spacing: .08em;
   text-transform: uppercase;
@@ -253,5 +255,5 @@
 }
 
 /* ── New look: states and pieces the old sheet did not have ── */
-.eco-opt-token-label { font-family: var(--eco-mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--eco-text-3); font-weight: 500; }
+.eco-opt-token-label { font-family: var(--eco-mono); font-variation-settings: "MONO" 1; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--eco-text-3); font-weight: 500; }
 .eco-opt-btn:active:not(:disabled) { transform: scale(.97); box-shadow: none; }

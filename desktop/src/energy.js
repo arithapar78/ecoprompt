@@ -61,7 +61,7 @@ function drawChart() {
   const bars = bucketize(history);
   const vals = bars.filter((v) => v !== null);
   const text = cssVar('--eco-text-3');
-  ctx.font = '11px Figtree, -apple-system, "Segoe UI", sans-serif';
+  ctx.font = '11px Recursive, -apple-system, "Segoe UI", sans-serif';
   ctx.fillStyle = text;
   chartGeom = null;
 
@@ -117,7 +117,7 @@ function drawChart() {
   const bx = padL + bi * bw + bw / 2;
   const by = padT + plotH - Math.max(2, (bv / max) * plotH);
   const label = `${fmtW(bv)} W`;
-  ctx.font = '600 11px Figtree, -apple-system, "Segoe UI", sans-serif';
+  ctx.font = '600 11px Recursive, -apple-system, "Segoe UI", sans-serif';
   const tw = ctx.measureText(label).width + 14;
   const tx = Math.min(Math.max(bx - tw / 2, padL), w - tw - 4);
   const ty = Math.max(2, by - 24);
@@ -128,7 +128,7 @@ function drawChart() {
   ctx.fillText(label, tx + tw / 2, ty + 14);
 
   // x labels
-  ctx.font = '11px Figtree, -apple-system, "Segoe UI", sans-serif';
+  ctx.font = '11px Recursive, -apple-system, "Segoe UI", sans-serif';
   ctx.fillStyle = text;
   ctx.textAlign = 'left';
   ctx.fillText('24 h ago', padL, h - 5);
@@ -181,10 +181,10 @@ function drawDonut(apps) {
   });
   ctx.fillStyle = cssVar('--eco-text-1');
   ctx.textAlign = 'center';
-  ctx.font = '700 22px Figtree, -apple-system, "Segoe UI", sans-serif';
+  ctx.font = '700 22px Recursive, -apple-system, "Segoe UI", sans-serif';
   ctx.fillText(total < 10 ? total.toFixed(1) : Math.round(total), cx, cy + 4);
   ctx.fillStyle = cssVar('--eco-text-3');
-  ctx.font = '11px Figtree, -apple-system, "Segoe UI", sans-serif';
+  ctx.font = '11px Recursive, -apple-system, "Segoe UI", sans-serif';
   ctx.fillText('W by apps', cx, cy + 22);
 }
 
