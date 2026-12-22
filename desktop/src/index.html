@@ -85,6 +85,7 @@
             </div>
             <div id="output" class="output"></div>
             <div class="eco-trim" id="trim" aria-hidden="true"></div>
+            <p class="saved-note" id="saved-note" hidden><b></b><span></span></p>
 
             <div class="statgrid">
               <div class="stat"><span class="muted">Original</span><b id="tok-before">—</b></div>
@@ -116,6 +117,7 @@
             <span class="label">Estimated power now</span>
             <div class="big"><span id="e-watts">—</span><span class="unit"> W</span></div>
             <span class="muted" id="e-battery" hidden></span>
+            <span class="compare" id="e-compare" hidden><span id="e-bulbs"></span><span id="e-water"></span></span>
           </div>
           <div class="tile"><span class="label">Today</span><div class="mid"><span id="e-today">—</span><span class="unit"> Wh</span></div></div>
           <div class="tile"><span class="label">AI apps today</span><div class="mid ai"><span id="e-ai-today">—</span><span class="unit"> Wh</span></div></div>
@@ -144,7 +146,7 @@
             <ul class="datalist" id="e-apps"><li class="muted">Waiting for the first sample…</li></ul>
           </section>
         </div>
-        <p class="muted note">Estimate from CPU use, not a power meter. Browser power includes everything in the browser; the EcoPrompt Chrome extension gives the per-site AI breakdown inside Chrome.</p>
+        <p class="muted note">Estimate from CPU use, not a power meter. Water is what it takes to make that electricity, at 1.8 liters per kWh. Browser power includes everything in the browser; the EcoPrompt Chrome extension gives the per-site AI breakdown inside Chrome.</p>
       </div>
 
       <!-- ───────── Settings ───────── -->

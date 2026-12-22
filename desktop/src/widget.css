@@ -51,6 +51,8 @@ body.collapsed .panel { display: none; }
 .r-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .r-actions { display: flex; gap: 8px; align-items: center; }
 .saved { color: var(--eco-accent); font-size: 13px; font-weight: 700; }
+.panel .saved-note { font-size: 12px; line-height: 1.35; }
+.panel .saved-note span { font-size: 12px; }
 .panel .msg { min-height: 1.2em; font-size: 12px; line-height: 1.35; }
 
 /* Menu bar / tray panel: always open, no orb. */

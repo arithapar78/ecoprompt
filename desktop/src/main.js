@@ -1,4 +1,5 @@
 import { optimize } from './engine.js';
+import { showSavings } from './footprint.js';
 import { initEnergy } from './energy.js';
 import { initDebug } from './debug.js';
 import { recordUse } from './telemetry.js';
@@ -52,6 +53,7 @@ async function onOptimize() {
     $('energy-unit').textContent = f.unit;
     $('water').textContent = f.water;
     $('co2').textContent = f.co2;
+    showSavings($('saved-note'), s);
     $('result').classList.remove('hidden');
     // Counts only, and only sent if the user opted in (Rust decides).
     recordUse({ original, optimized, source: 'app', outcome: 'optimized' });
