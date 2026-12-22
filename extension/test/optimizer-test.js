@@ -288,6 +288,22 @@ for (const kept of [
   check(got.includes(kept) && !got.includes('§'), `comes back whole: ${JSON.stringify(kept)}`, `got: ${JSON.stringify(got)}`);
 }
 
+// ── Words that carry meaning stay; a thank-you goes only as a whole sentence ─
+
+for (const [input, want] of [
+  ['Should I learn Python or Java?', 'Should learn Python or Java?'],
+  ['Write it like a pirate', 'Write like pirate'],
+  ['We basically want to see the museums', 'Want to see museums'],
+  ['Email to my teacher about the science project', 'Email to teacher about science project'],
+  ['write a short thank you note to the coach', 'Write short thank you note to coach'],
+  ['Look at the chart. Thank you so much in advance!', 'Look at chart.'],
+  ['Fix this. Thanks a lot!', 'Fix this.'],
+  ['Thanks, now fix the login page', 'Fix login page'],
+]) {
+  const got = optimizePrompt(input);
+  check(got === want, `meaning kept: ${JSON.stringify(input.slice(0, 40))}`, `got: ${JSON.stringify(got)}`);
+}
+
 // ── Analytics events use the same counter as the popup ───────────────────────
 // Loads token-counter.js + analytics-tracker.js the way popup.html does, with stubbed
 // chrome.storage / fetch, and checks the event's numbers equal getTokenStats().
