@@ -116,6 +116,24 @@ if (tauri) {
     catch (err) { e.target.checked = !e.target.checked; }
   });
 
+  // Light or dark: the top bar button picks one, the Settings checkbox follows the computer.
+  const themeBtn = $('theme-btn'), themeAuto = $('theme-auto');
+  const darkNow = window.matchMedia('(prefers-color-scheme: dark)');
+  const labelTheme = () => {
+    themeBtn.title = `Switch to ${darkNow.matches ? 'light' : 'dark'} mode`;
+    themeBtn.setAttribute('aria-label', themeBtn.title);
+  };
+  darkNow.addEventListener('change', labelTheme);
+  labelTheme();
+  invoke('get_settings').then((s) => { themeAuto.checked = !s.theme; });
+  async function setTheme(theme) {
+    try { await invoke('set_theme', { theme }); themeAuto.checked = !theme; }
+    catch (_) { themeAuto.checked = !(await invoke('get_settings')).theme; }
+  }
+  const shownTheme = () => (darkNow.matches ? 'dark' : 'light');
+  themeBtn.addEventListener('click', () => setTheme(darkNow.matches ? 'light' : 'dark'));
+  themeAuto.addEventListener('change', () => setTheme(themeAuto.checked ? null : shownTheme()));
+
   // Floating widget: toggle, permission status, first-run banner.
   const wToggle = $('widget-toggle'), wStatus = $('widget-status'), wGrant = $('widget-grant');
   const wRecheck = $('widget-recheck'), wHint = $('widget-hint'), wBanner = $('widget-banner');
