@@ -6,7 +6,7 @@
 //! clipboard text, app names, window titles or URLs: `Event` has no field that could hold
 //! them, and the command takes numbers only.
 //!
-//! Off until the user chooses (`settings.share_token_counts`). While off, nothing is queued
+//! Off until the user chooses (`settings.sharing()`). While off, nothing is queued
 //! and no request is made. Events are queued on disk (atomic writes) so they survive
 //! restarts and offline use, capped at 500; the server de-duplicates by `eventId`, so a
 //! retry after a lost response never double counts.
@@ -251,7 +251,7 @@ pub struct Recorded {
 }
 
 fn consent(app: &AppHandle) -> Option<bool> {
-    settings::load(&crate::settings_path(app)).share_token_counts
+    settings::load(&crate::settings_path(app)).sharing()
 }
 
 #[tauri::command]
@@ -312,7 +312,7 @@ pub fn telemetry_record(app: AppHandle, input: InsertInput) -> Result<Recorded, 
 pub fn telemetry_set_consent(app: AppHandle, share: bool) -> Result<(), String> {
     let path = crate::settings_path(&app);
     let mut s = settings::load(&path);
-    s.share_token_counts = Some(share);
+    s.set_sharing(share);
     settings::save(&path, &s).map_err(|e| format!("Couldn't save settings: {e}"))?;
     if !share {
         let t = app.state::<Telemetry>();
