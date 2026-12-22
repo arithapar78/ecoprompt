@@ -1,6 +1,7 @@
 import { optimize } from './engine.js';
 import { initEnergy } from './energy.js';
 import { initDebug } from './debug.js';
+import { recordUse } from './telemetry.js';
 
 const TOKEN_DEBOUNCE_MS = 150;
 const COPY_FEEDBACK_MS = 1400;
@@ -52,6 +53,8 @@ async function onOptimize() {
     $('water').textContent = f.water;
     $('co2').textContent = f.co2;
     $('result').classList.remove('hidden');
+    // Counts only, and only sent if the user opted in (Rust decides).
+    recordUse({ original, optimized, source: 'app', outcome: 'optimized' });
   } finally {
     optimizeBtn.disabled = false;
   }
@@ -312,7 +315,7 @@ if (tauri) {
     // Asked once: closes for good as soon as there is an answer, given here or in Settings.
     if (st.consent == null) { if (!shareAsk.open) shareAsk.showModal(); }
     else if (shareAsk.open) shareAsk.close();
-    shareTotals.textContent = `Your total so far (an estimate, from prompts you inserted): ${st.totalTokensSaved.toLocaleString()} tokens saved across ${st.totalInserts.toLocaleString()} prompts.`;
+    shareTotals.textContent = `Your total so far (an estimate, from prompts you optimized here or inserted): ${st.totalTokensSaved.toLocaleString()} tokens saved across ${st.totalInserts.toLocaleString()} prompts.`;
   }
   shareToggle.addEventListener('change', async () => {
     try { await invoke('telemetry_set_consent', { share: shareToggle.checked }); } catch (_) { shareToggle.checked = !shareToggle.checked; }

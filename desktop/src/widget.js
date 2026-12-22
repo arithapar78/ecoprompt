@@ -1,7 +1,7 @@
 // Floating widget window: collapsed orb next to a text box, expandable mini optimizer.
 // Rust owns positioning, focus tracking and pasting; this file is only UI + the optimizer.
 import { optimize } from './engine.js';
-import { recordInsert } from './telemetry.js';
+import { recordUse } from './telemetry.js';
 
 const $ = (id) => document.getElementById(id);
 const tauri = window.__TAURI__;
@@ -91,7 +91,7 @@ async function onInsert() {
     const how = await invoke(INSERT_CMD, { text: optimized, replace: replaceMode });
     if (TRAY) say(how === 'inserted' ? 'Inserted.' : 'Copied. Paste where you want it.');
     // Counts only, and only sent if the user opted in (Rust decides).
-    recordInsert({ original: inputAtOptimize.trim(), optimized, source: TRAY ? 'menubar' : 'widget', outcome: how });
+    recordUse({ original: inputAtOptimize.trim(), optimized, source: TRAY ? 'menubar' : 'widget', outcome: how });
   } catch (err) {
     say(String(err), true);
     $('w-insert').disabled = false;

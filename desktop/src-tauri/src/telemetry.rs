@@ -1,5 +1,5 @@
-//! Opt-in anonymous token-savings counts, sent only when the user clicks Insert on an
-//! optimized result (floating widget or menu bar panel).
+//! Opt-in anonymous token-savings counts, sent only when the user clicks Optimize in the main
+//! window, or Insert on an optimized result (floating widget or menu bar panel).
 //!
 //! What is sent: a random anonymous ID, timestamps, token and character COUNTS, the
 //! optimization level, platform, source, action, outcome and app version. Never prompt or
@@ -47,7 +47,9 @@ pub struct Event {
     pub platform: String,
     pub source: String,
     pub action: String,
-    pub insert_outcome: String,
+    /// Only on an Insert: the server rejects it with action "optimize".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub insert_outcome: Option<String>,
     pub app_version: String,
     /// Token counter used for the counts: 2 = ceil(chars / 4), same as the extension.
     /// Events queued by older builds lack it and used the same formula, so they read as 2.
@@ -58,7 +60,7 @@ pub struct Event {
 pub const COUNTER_VERSION: u32 = 2;
 fn counter_version_default() -> u32 { COUNTER_VERSION }
 
-/// What the webview reports after an Insert: numbers and two short labels, nothing else.
+/// What the webview reports after an Insert, or an Optimize in the main window: numbers and two short labels, nothing else.
 #[derive(Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct InsertInput {
@@ -66,9 +68,9 @@ pub struct InsertInput {
     pub optimized_tokens: u64,
     pub original_chars: u64,
     pub optimized_chars: u64,
-    /// "widget" or "menubar".
+    /// "app" (main window), "widget" or "menubar".
     pub source: String,
-    /// "inserted" or "copied".
+    /// "optimized" for "app"; "inserted" or "copied" for the others.
     pub outcome: String,
     /// Opaque hash of (original, optimized) made in the webview, to count the same
     /// optimized text once. Kept in memory only, never sent.
@@ -128,12 +130,14 @@ pub fn build_event(
     now: chrono::DateTime<chrono::Utc>,
     app_version: &str,
 ) -> Result<Event, String> {
-    if !matches!(i.source.as_str(), "widget" | "menubar") {
-        return Err("bad source".into());
-    }
-    if !matches!(i.outcome.as_str(), "inserted" | "copied") {
-        return Err("bad outcome".into());
-    }
+    // The server accepts a fixed list of sources that has no "app", and drops events with any
+    // other label. "unknown" is on it; action "optimize" from a desktop platform is what marks
+    // these as coming from the main window.
+    let (source, action, insert_outcome) = match (i.source.as_str(), i.outcome.as_str()) {
+        ("app", "optimized") => ("unknown", "optimize", None),
+        ("widget" | "menubar", "inserted" | "copied") => (i.source.as_str(), "insert", Some(i.outcome.clone())),
+        _ => return Err("bad source or outcome".into()),
+    };
     if i.original_tokens > MAX_TOKENS || i.optimized_tokens > MAX_TOKENS || i.original_tokens == 0 {
         return Err("token count out of range".into());
     }
@@ -155,9 +159,9 @@ pub fn build_event(
         characters_saved: i.original_chars.saturating_sub(i.optimized_chars),
         optimization_mode: "balanced".into(),
         platform: platform().into(),
-        source: i.source.clone(),
-        action: "insert".into(),
-        insert_outcome: i.outcome.clone(),
+        source: source.into(),
+        action: action.into(),
+        insert_outcome,
         app_version: app_version.chars().take(32).collect(),
         counter_version: COUNTER_VERSION,
     })
@@ -263,7 +267,7 @@ pub fn telemetry_status(app: AppHandle) -> Status {
     }
 }
 
-/// Called by the webview after each Insert result. Always updates the local totals (once
+/// Called by the webview after each Insert result and each Optimize in the main window. Always updates the local totals (once
 /// per distinct optimized text). Queues and sends only when the user opted in.
 #[tauri::command]
 pub fn telemetry_record(app: AppHandle, input: InsertInput) -> Result<Recorded, String> {
@@ -529,8 +533,24 @@ mod tests {
         assert_eq!((e.tokens_saved, e.reduction_percent, e.characters_saved), (40, 40.0, 160));
         assert_eq!((e.date.as_str(), e.month.as_str()), ("2026-12-01", "2026-12"));
         assert_eq!(e.timestamp, "2026-12-01T08:30:05.000Z");
-        assert_eq!((e.action.as_str(), e.insert_outcome.as_str(), e.source.as_str()), ("insert", "inserted", "menubar"));
+        assert_eq!((e.action.as_str(), e.insert_outcome.as_deref(), e.source.as_str()), ("insert", Some("inserted"), "menubar"));
         assert_eq!(e.optimization_mode, "balanced");
+    }
+
+    #[test]
+    fn main_window_optimize_uses_labels_the_server_accepts() {
+        let mut i = input();
+        i.source = "app".into();
+        i.outcome = "optimized".into();
+        let v = serde_json::to_value(build_event(&i, "a", "e".into(), now(), "v").unwrap()).unwrap();
+        assert_eq!((v["action"].as_str(), v["source"].as_str()), (Some("optimize"), Some("unknown")));
+        assert!(v.get("insertOutcome").is_none(), "the server rejects insertOutcome on an optimize");
+        // Labels cannot be mixed.
+        i.outcome = "inserted".into();
+        assert!(build_event(&i, "a", "e".into(), now(), "v").is_err());
+        let mut i = input();
+        i.outcome = "optimized".into();
+        assert!(build_event(&i, "a", "e".into(), now(), "v").is_err());
     }
 
     #[test]

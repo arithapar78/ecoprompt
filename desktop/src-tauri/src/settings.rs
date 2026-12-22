@@ -24,7 +24,7 @@ pub struct Settings {
     pub widget_enabled: bool,
     /// Opens the menu bar / tray optimizer panel (fallback when the menu bar icon is hidden).
     pub panel_shortcut: String,
-    /// Share anonymous token counts on Insert. None = not asked yet; nothing is sent until Some(true).
+    /// Share anonymous token counts (see telemetry.rs). None = not asked yet; nothing is sent until Some(true).
     pub share_token_counts: Option<bool>,
     /// Check for updates once a week (GET of latest.json only). Off by default.
     pub weekly_update_check: bool,

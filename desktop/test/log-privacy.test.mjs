@@ -64,16 +64,17 @@ assertNoLeak(forwarded, 'tauri path');
 // Lines carry only engine, timing and token counts.
 assert.match(forwarded[0], /"engine":"rules".*"tokensSaved":\d+/);
 
-// 3. Telemetry path: recordInsert must pass only counts, allow-listed labels and an opaque
+// 3. Telemetry path: recordUse must pass only counts, allow-listed labels and an opaque
 //    hash to Rust, never any prompt text.
 const sent = [];
 globalThis.window.__TAURI__ = { core: { invoke: async (cmd, args) => { sent.push({ cmd, args }); return { counted: true }; } } };
-const { recordInsert } = await import('../src/telemetry.js');
+const { recordUse } = await import('../src/telemetry.js');
 for (const p of PROMPTS) {
   const out = globalThis.window.EcoPromptOptimizer.optimizePrompt(p);
-  await recordInsert({ original: p, optimized: out, source: 'menubar', outcome: 'inserted' });
+  await recordUse({ original: p, optimized: out, source: 'menubar', outcome: 'inserted' });
+  await recordUse({ original: p, optimized: out, source: 'app', outcome: 'optimized' });
 }
-assert.equal(sent.length, PROMPTS.length, 'recordInsert did not call Rust');
+assert.equal(sent.length, PROMPTS.length * 2, 'recordUse did not call Rust');
 const ALLOWED_KEYS = ['originalTokens', 'optimizedTokens', 'originalChars', 'optimizedChars', 'source', 'outcome', 'dedupeKey'];
 for (const { cmd, args } of sent) {
   assert.equal(cmd, 'telemetry_record');
@@ -84,6 +85,8 @@ for (const { cmd, args } of sent) {
     else assert.ok(Number.isInteger(v) && v >= 0, `${k} must be a count`);
   }
 }
+// Main window and widget give the same prompt the same key, so Rust counts it once.
+for (let i = 0; i < sent.length; i += 2) assert.equal(sent[i].args.input.dedupeKey, sent[i + 1].args.input.dedupeKey);
 assertNoLeak(sent.map((x) => JSON.stringify(x)), 'telemetry path');
 
 say(`log privacy OK: ${PROMPTS.length} prompts x 3 paths (console, Tauri log, telemetry call), ${forwarded.length + PROMPTS.length * 2 + sent.length} lines checked, no prompt text found`);
