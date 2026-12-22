@@ -32,6 +32,7 @@ pub fn trusted() -> bool {
 
 pub fn request_permission() {}
 pub fn open_settings() {}
+pub fn clear_stale_permission(_bundle_id: &str) {}
 
 pub fn app_name(_pid: i32) -> Option<String> { None }
 

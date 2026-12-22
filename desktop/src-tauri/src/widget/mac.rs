@@ -114,6 +114,14 @@ pub fn request_permission() {
     }
 }
 
+/// Removes EcoPrompt's own entry from the Accessibility list (no other app's).
+pub fn clear_stale_permission(bundle_id: &str) {
+    match std::process::Command::new("/usr/bin/tccutil").args(["reset", "Accessibility", bundle_id]).status() {
+        Ok(s) => log::info!("widget: cleared old accessibility entry, ok={}", s.success()),
+        Err(e) => log::warn!("widget: could not clear old accessibility entry: {e}"),
+    }
+}
+
 /// Opens System Settings at the Accessibility pane (only when the user asks for it).
 pub fn open_settings() {
     let _ = std::process::Command::new("open")

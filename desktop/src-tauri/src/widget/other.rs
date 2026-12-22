@@ -5,6 +5,7 @@ pub const PHYSICAL: bool = true;
 pub fn trusted() -> bool { false }
 pub fn request_permission() {}
 pub fn open_settings() {}
+pub fn clear_stale_permission(_bundle_id: &str) {}
 pub fn app_name(_pid: i32) -> Option<String> { None }
 
 pub fn front_pid() -> Option<i32> { None }

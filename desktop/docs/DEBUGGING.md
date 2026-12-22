@@ -73,7 +73,7 @@ Open it with **Cmd/Ctrl+Shift+D** in the main window. It shows the app version, 
 
 | Symptom | First thing to check | Likely fix |
 |---|---|---|
-| Widget never appears (Mac) | Settings → Floating widget: does it say "Needs Accessibility access"? | Grant EcoPrompt in System Settings → Privacy & Security → Accessibility. Ad-hoc signed builds get a new identity on every update, so the grant may need redoing (remove EcoPrompt from the list, add it again) |
+| Widget never appears (Mac) | Settings → Floating widget: does it say "Needs Accessibility access"? | Grant EcoPrompt in System Settings → Privacy & Security → Accessibility. Ad-hoc signed builds get a new identity on every update, so the grant may need redoing (remove EcoPrompt from the list, add it again; the Grant button clears EcoPrompt's old entry first). Under `npm run tauri dev`, grant the app you started it from (Terminal or VS Code), not EcoPrompt |
 | Appears in some apps, not others | Does the app expose a text field to accessibility? | Chromium/Electron apps are switched on automatically (`AXManualAccessibility`); native fields work; custom-drawn editors (some games, terminals) do not expose a field |
 | Widget over the address bar / search box | Field description | `mac.rs` skips fields whose description contains "address" or "search"; extend it |
 | Insert only copies | Log line "widget insert fell back to clipboard" | Target app did not come to the front in time, or Accessibility is missing (needed to send the paste) |
