@@ -55,7 +55,7 @@ node ../extension/test/optimizer-test.js   # extension's own tests (run from rep
 ## Privacy: what the desktop app sends
 
 - Your prompts and clipboard never leave your computer.
-- **Opt-in anonymous token counts.** The first time the main window opens, the app asks once (Yes, share counts / No thanks). Only if you say yes, each Optimize in the main window, and each Insert from the widget or menu bar panel, sends numbers: random anonymous ID, date and time, tokens and characters before and after, level, platform, source (main window, widget or menu bar), whether it was inserted or copied, app version. Never text, app names, window titles or URLs. Turn it off, or reset the anonymous ID, in Settings.
+- **Opt-in anonymous token counts.** The first time the main window opens, the app asks once (Yes, share counts / No thanks). People who said yes in 0.3.3 or earlier are asked again, because the main window now counts too; until they answer, nothing is sent. Only if you say yes, each Optimize in the main window, and each Insert from the widget or menu bar panel, sends numbers: random anonymous ID, date and time, tokens and characters before and after, level, platform, source (main window, widget or menu bar), whether it was inserted or copied, app version. Never text, app names, window titles or URLs. Turn it off, or reset the anonymous ID, in Settings.
 - Update checks: only when you click Check for updates (or, if you opt in, once a week): one GET of `latest.json` from GitHub.
 - Policy: https://learntav.com/ai-tools/power-tracker/privacy.html#desktop
 
