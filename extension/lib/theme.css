@@ -48,9 +48,9 @@ button, input, textarea { font-family: inherit; }
 /* Prompts are set in the monospace cut, like text at a command line. */
 .eco-mono, textarea, .output, .eco-opt-output { font-family: var(--eco-mono); font-variation-settings: "MONO" 1; }
 
-/* wordmark: "Eco" in the sans cut, "Prompt" in the monospace cut of the same font */
-.eco-word { font-weight: 800; font-size: 18px; letter-spacing: -.03em; color: var(--eco-text-1); }
-.eco-word b { font: inherit; font-family: var(--eco-mono); font-variation-settings: "MONO" 1; letter-spacing: -.06em; color: var(--eco-accent); }
+/* wordmark, as in the logo: "Eco" green, "Prompt" in the text color */
+.eco-word { font-weight: 800; font-size: 18px; letter-spacing: -.03em; color: var(--eco-accent); }
+.eco-word b { font: inherit; color: var(--eco-text-1); }
 .eco-mark { width: 24px; height: 24px; color: var(--eco-accent); flex: none; }
 
 /* page title */

@@ -7,19 +7,19 @@ body.w { margin: 0; padding: 0; display: block; }
   top: 6px;
   width: 36px;
   height: 36px;
-  border-radius: 62% 8% 62% 8%;   /* the logo's leaf */
+  border-radius: 8px;   /* same corner as the tile in logo.svg */
   border: 0;
   padding: 0;
-  display: grid;
-  place-items: center;
   cursor: pointer;
-  color: var(--eco-accent-ink);
-  background: var(--eco-accent);
+  background: none;
   /* The window leaves 6px around the button: a shadow reaching further is cut off square. */
   box-shadow: 0 1px 4px rgba(0, 0, 0, .16);
-  transition: transform .18s, background-color .18s;
+  transition: transform .18s;
 }
-.orb:hover { transform: scale(1.06); background: var(--eco-accent-strong); }
+.orb img { display: block; width: 100%; height: 100%; }
+/* A hairline, so the near-black tile still has an edge on a dark page. */
+.orb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); }
+.orb:hover { transform: scale(1.06); }
 .orb:focus-visible { outline: 2px solid var(--eco-accent-ring); outline-offset: 3px; }
 body.open .orb { display: none; }
 body.collapsed .panel { display: none; }
