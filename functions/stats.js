@@ -7,6 +7,19 @@
 const SLICE_KEYS = ["events", "tokensSaved", "originalTokens", "optimizedTokens"];
 const LEGACY_PLATFORM = "EcoPrompt";
 const LEGACY_ACTION = "optimize";
+
+// Estimates, the same as WH_PER_TOKEN and LITERS_WATER_PER_KWH in
+// extension/lib/prompt-optimizer.js, so every EcoPrompt number agrees (tested).
+const WH_PER_TOKEN = 0.001;
+const LITERS_WATER_PER_KWH = 1.8;
+function savingsEstimate(tokensSaved) {
+  const wh = tokensSaved * WH_PER_TOKEN;
+  return {
+    estimatedEnergyWhSaved: parseFloat(wh.toFixed(4)),
+    estimatedWaterMlSaved: parseFloat((wh * LITERS_WATER_PER_KWH).toFixed(2)) // liters per kWh = mL per Wh
+  };
+}
+
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 function emptySlice() { return { events: 0, tokensSaved: 0, originalTokens: 0, optimizedTokens: 0 }; }
@@ -57,4 +70,4 @@ function sliceForPlatform(doc, platform) {
   return { ...s, promptsOptimized: s.events };
 }
 
-module.exports = { splitByPlatform, splitByAction, sliceForPlatform, emptySlice };
+module.exports = { savingsEstimate, splitByPlatform, splitByAction, sliceForPlatform, emptySlice };
