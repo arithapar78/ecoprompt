@@ -26,7 +26,8 @@ This is a Manifest V3 Chrome extension with no external dependencies or bundler.
 
 | File | Role |
 |---|---|
-| `background/service-worker.js` | Receives metrics, computes totals, owns storage writes, tab metadata cache, per-site disable list |
+| `background/service-worker.js` | Receives metrics, computes totals, owns storage writes, tab metadata cache |
+| `lib/energy-consent.js` | One-time question (popup and Settings) before anything about the user's pages is measured or kept. `ecoPromptEnergy` must be `true`: checked by the content script and again by the service worker. The Chrome Web Store requires it; never set it from code |
 | `content/content-script.js` | Passive metric collection only — no energy math. Duty-cycled sampler; see "Sampling" below |
 | `lib/energy-estimator.js` | Frontend heuristic: DOM + mutations + network + media → watts (0.1–5 W range) |
 | `lib/ai-energy-database.js` | AI site detection patterns + `AIEnergyManager` class |

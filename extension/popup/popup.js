@@ -71,7 +71,18 @@ document.getElementById('back-btn').addEventListener('click', () => {
 
 // ── Energy dashboard ───────────────────────────────────────────────────────────
 
+const heroNote = document.getElementById('hero-note');
+const HERO_ON = heroNote.textContent;
+
 async function refreshDashboard() {
+  const on = (await ecoGetEnergyChoice()) === true;
+  heroNote.textContent = on ? HERO_ON : 'Energy estimates are off. Turn them on in Settings, About.';
+  document.querySelector('.status-pill').classList.toggle('hidden', !on);
+  if (!on) {
+    setEnergyDisplay(null, null);
+    return;
+  }
+
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (!tab?.id) return;
 
@@ -117,6 +128,7 @@ function setEnergyDisplay(watts, ai) {
   if (watts === null) {
     energyEl.innerHTML = '… <span class="energy-unit">W</span>';
     aiInfoEl.classList.add('hidden');
+    for (const c of ['.bulbs-value', '.water-value', '.co2-value']) document.querySelector(c).textContent = '—';
     return;
   }
 
@@ -156,6 +168,7 @@ function setEnergyDisplay(watts, ai) {
 
 refreshDashboard();
 setInterval(refreshDashboard, 5000);
+chrome.storage.onChanged.addListener((changes) => { if (changes.ecoPromptEnergy) refreshDashboard(); });
 
 // ── Prompt optimizer ───────────────────────────────────────────────────────────
 // All optimizer behaviour — input, token count, metrics, output, Copy, and the
