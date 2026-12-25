@@ -101,7 +101,8 @@
 
   // Pull in what is in the text box now, then optimize it in one step.
   $('w-grab').addEventListener('click', () => { grabbing = true; port.postMessage({ type: 'read' }); });
-  $('w-close').addEventListener('click', () => port.postMessage({ type: 'close' }));
+  const close = () => port.postMessage({ type: 'close' });
+  $('w-close').addEventListener('click', close);
   $('w-opt').addEventListener('click', onOptimize);
   $('w-insert').addEventListener('click', onInsert);
   $('w-copy').addEventListener('click', async () => {
@@ -113,7 +114,12 @@
     if (optimized && $('w-input').value !== inputAtOptimize) resetResult();
   });
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); port.postMessage({ type: 'close' }); return; }
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      // Close when the key comes up, so the page does not get the key-up of an Esc meant for us.
+      window.addEventListener('keyup', close, { once: true });
+      return;
+    }
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
       if (document.querySelector('dialog')) return;
