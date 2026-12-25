@@ -60,10 +60,9 @@ const STATS_ENDPOINT = "https://getanalyticsstats-xxx-ue.a.run.app";
 
 ## Using the Dashboard
 
-1. Open `admin-dashboard/index.html` in Chrome (you can open it as a local file: `File → Open File`).
-2. Enter your admin key in the **Admin Key** field and click **Save Key** (stored in `localStorage` only — never sent anywhere except the Cloud Function header).
-3. Choose a range: **Today**, **This Month**, or **All Time**.
-4. Click **Refresh**.
+1. Open `admin-dashboard/index.html` in Chrome (you can open it as a local file: `File → Open File`). Keep it inside the repo folder: it borrows its font, colors and logo from the folders next to it.
+2. Enter your admin key in the **Admin key** field and click **Save and load** (stored in `localStorage` only — never sent anywhere except the Cloud Function header).
+3. The page loads all-time stats right away, and every time you open it after that. Changing the range (**Day**, **Month**, **All time**) or the platform reloads it. **Refresh** fetches the latest.
 
 ---
 
@@ -82,7 +81,9 @@ const STATS_ENDPOINT = "https://getanalyticsstats-xxx-ue.a.run.app";
 | File | Purpose |
 |---|---|
 | `admin-dashboard/index.html` | Dashboard HTML page |
-| `admin-dashboard/dashboard.css` | Dashboard styles |
+| `admin-dashboard/dashboard.css` | Dashboard layout and charts |
+| `extension/lib/theme.css` | Font, colors and corner shapes, shared with the extension. Change the look there |
+| `design/logo/profile.svg` | The logo in the top bar and browser tab |
 | `admin-dashboard/dashboard.js` | Fetch + render logic |
 | `functions/index.js` | Cloud Functions (trackOptimizationEvent + getAnalyticsStats) |
 | `functions/.env` | Local env file with admin key (gitignored) |
