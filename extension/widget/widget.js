@@ -1,6 +1,6 @@
 // widget/widget.js
 // The mini optimizer in the page. Same steps and words as desktop/src/widget.js: change both.
-// content/widget.js finds the text box, reads it when the panel opens, and writes to it.
+// content/widget.js finds the text box, reads it when this panel asks, and writes to it.
 
 (async () => {
   const $ = (id) => document.getElementById(id);
@@ -116,7 +116,12 @@
     if (e.key === 'Escape') { e.preventDefault(); port.postMessage({ type: 'close' }); return; }
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
+      if (document.querySelector('dialog')) return;
       if (optimized && $('w-input').value === inputAtOptimize) onInsert(); else onOptimize();
     }
   });
+
+  // The text box is read only after a yes. A no switches the button off and closes this panel.
+  await ecoAsk(ECO_WIDGET_QUESTION);
+  port.postMessage({ type: 'start' });
 })();

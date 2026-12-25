@@ -1,6 +1,6 @@
 // lib/consent.js
-// The two questions EcoPrompt asks once, on its own page (popup or full page), and the
-// answers. Nothing happens before a yes, and Settings can change either answer later.
+// The questions EcoPrompt asks once and the answers: energy and sharing on its own page
+// (popup or full page), and the text box question in the widget. Nothing happens before a yes, and Settings can change either answer later.
 //
 // Energy: asked before anything is recorded about the pages the user visits. The Chrome Web
 // Store requires this even for data that never leaves the computer.
@@ -10,6 +10,10 @@
 //   ecoPromptShareCounts: true or false; ecoPromptShareQuestion: which wording was answered.
 //   Sending more, or more often, needs a higher ECO_SHARE_QUESTION, which asks everyone again.
 //   1 = version 10.2.0 (Optimize only, no number stored). 2 = also Insert in the widget.
+//
+// Widget: asked in the widget's panel the first time it is opened, before the text box is
+// read (another Chrome Web Store rule).
+//   ecoPromptWidget: true = agreed, false = button off, missing = button shown, not asked yet.
 //
 // The service worker loads this file too, for the getters.
 
@@ -68,6 +72,20 @@ const ECO_QUESTIONS = [
       </div>`,
   },
 ];
+
+const ECO_WIDGET_QUESTION = {
+  get: async () => (await chrome.storage.local.get('ecoPromptWidget')).ecoPromptWidget,
+  set: (on) => chrome.storage.local.set({ ecoPromptWidget: on }),
+  html: `
+    <h2 id="eco-ask-title" class="card-title" tabindex="-1" autofocus>Let EcoPrompt read this text box?</h2>
+    <p><b>What it reads:</b> the text in the box you are typing in, only when you open EcoPrompt there or click its buttons.</p>
+    <p><b>What it does:</b> shortens it on this computer, and changes the box only when you click Insert. Your text is never saved or sent.</p>
+    <p class="muted">Asked once. You can switch the button off in EcoPrompt’s Settings.</p>
+    <div class="ask-actions">
+      <button class="ghost" type="button" data-answer="no">Turn off button</button>
+      <button class="btn small" type="button" data-answer="yes">Allow</button>
+    </div>`,
+};
 
 /** Show a question if it was never answered; resolves once it is. Esc counts as no. */
 async function ecoAsk({ get, set, html }) {

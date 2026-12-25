@@ -251,6 +251,11 @@ kbd { font: inherit; font-weight: 500; opacity: .7; margin-left: 6px; }
 .ask-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 
 /* ── Extension only ──────────────────────────────────────────── */
+.w:has(.ask) .panel { visibility: hidden; }
+.w .ask { padding: 16px; }
+.w .ask::backdrop { background: none; }
+.w .ask p { margin-top: 8px; font-size: 13px; }
+.w .ask-actions { margin-top: 14px; }
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body { margin: 0; font-size: var(--eco-fs-body); line-height: 1.5; -webkit-font-smoothing: antialiased; }

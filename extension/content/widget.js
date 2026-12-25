@@ -5,10 +5,10 @@
 // places the button and puts text back.
 //
 // Privacy rules:
-//   - The text in a box is read ONLY after a real click on our button, and goes only to our
-//     own frame. The page cannot see that frame or listen in: it is an extension page, and
+//   - The text in a box is read ONLY after a real click on our button and a yes to the
+//     question the panel asks the first time, and goes only to our own frame. The page cannot see that frame or listen in: it is an extension page, and
 //     the two talk over a chrome.runtime port, never window.postMessage.
-//   - Never on password, payment, one-time-code or search fields.
+//   - Never on password fields, or fields the page marks as payment, one-time code or search.
 //   - Nothing is stored, logged or sent from here.
 // Cost rules: until a text box has focus this is two passive listeners. No timers, no polling.
 
@@ -248,6 +248,7 @@
     };
     p.onMessage.addListener(async (m) => {
       if (m.type === 'close') closePanel(true);
+      if (m.type === 'start') p.postMessage({ type: 'open', ...read() });
       if (m.type === 'read') p.postMessage({ type: 'text', ...read() });
       if (m.type === 'insert' && !inserting) {
         inserting = true;
@@ -259,7 +260,6 @@
       }
     });
     p.onDisconnect.addListener(() => { if (port === p) { port = null; closePanel(); } });
-    p.postMessage({ type: 'open', ...read() });
   });
 
   // ── Focus ──────────────────────────────────────────────────────────────────
