@@ -14,15 +14,15 @@
   <script type="module" src="widget.js"></script>
 </head>
 <body class="w collapsed">
-  <!-- Collapsed: a small round button next to the text box -->
+  <!-- Collapsed: a small logo button next to the text box -->
   <button id="w-orb" class="orb" type="button" aria-label="Open EcoPrompt optimizer" title="Optimize this prompt">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6.5 7 L11.7 12 L6.5 17 M14 17.3 H18"/></svg>
+    <img src="logo.svg" alt="" draggable="false" />
   </button>
 
   <!-- Open: mini optimizer -->
   <section id="w-panel" class="panel" role="dialog" aria-label="EcoPrompt optimizer" hidden>
     <header class="p-head">
-      <span class="p-title"><svg class="eco-mark" viewBox="0 0 24 24" aria-hidden="true"><mask id="eco-cut-6"><rect width="24" height="24" fill="#fff"/><path d="M8.2 8.8 L11.5 11.9 L8.2 15 M13 15.3 H15" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></mask><path mask="url(#eco-cut-6)" fill="currentColor" d="M4.3 19.9 C2.8 10 8.9 2.9 21 2.8 C21.5 14.8 15.1 21.7 5.7 19.9 L3.6 22 A1.1 1.1 0 0 1 2 20.4 L4.2 18.2 Z"/></svg> <span class="eco-word">Eco<b>Prompt</b></span></span>
+      <span class="p-title"><img class="eco-mark" src="logo.svg" alt="" /> <span class="eco-word">Eco<b>Prompt</b></span></span>
       <span class="muted"><span id="w-tok">0</span> tokens</span>
       <button id="w-close" class="x" type="button" aria-label="Close">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>

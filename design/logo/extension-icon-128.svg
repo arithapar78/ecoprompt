@@ -1,10 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c8142"/><stop offset="1" stop-color="#2c5226"/></linearGradient></defs>
-  <rect x="128" y="128" width="768" height="768" rx="172" fill="url(#g)"/>
-  <g transform="translate(512 512) scale(0.86) translate(-512 -512)">
-    <path d="M318 716 L238 796" stroke="#f6f3e7" stroke-width="52" stroke-linecap="round"/>
-    <path d="M292 742 C250 470 420 276 752 272 C766 600 590 790 330 742 Z" fill="#f6f3e7"/>
-    <path d="M396 432 L484 514 L396 596" fill="none" stroke="#2c5226" stroke-width="54" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M520 606 H586" stroke="#2c5226" stroke-width="54" stroke-linecap="round"/>
+  <defs><linearGradient id="band" gradientUnits="userSpaceOnUse" x1="451.5" y1="783.5" x2="706.8" y2="210.2"><stop offset="0.04" stop-color="#08a65f"/><stop offset="0.21" stop-color="#17b764"/><stop offset="0.375" stop-color="#32c666"/><stop offset="0.54" stop-color="#52d367"/><stop offset="0.71" stop-color="#7adf66"/><stop offset="0.875" stop-color="#a2ec66"/><stop offset="1" stop-color="#bcf467"/></linearGradient><linearGradient id="low" gradientUnits="userSpaceOnUse" x1="426.4" y1="804.6" x2="788.1" y2="511.8"><stop offset="0.04" stop-color="#04814e"/><stop offset="0.21" stop-color="#0a9759"/><stop offset="0.375" stop-color="#1cae5e"/><stop offset="0.54" stop-color="#43c860"/><stop offset="0.71" stop-color="#70da61"/><stop offset="0.875" stop-color="#98e862"/><stop offset="1" stop-color="#aeef63"/></linearGradient><linearGradient id="fold" gradientUnits="userSpaceOnUse" x1="496.7" y1="416.2" x2="874.2" y2="517.4"><stop offset="0" stop-color="#001a16"/><stop offset="0.114" stop-color="#022f1f"/><stop offset="0.265" stop-color="#054c2a"/><stop offset="0.42" stop-color="#15753a"/><stop offset="0.571" stop-color="#339f4a"/><stop offset="0.72" stop-color="#57c455"/><stop offset="0.877" stop-color="#82de5d"/><stop offset="1" stop-color="#9deb62"/></linearGradient></defs>
+  <rect x="128" y="128" width="768" height="768" rx="172" fill="#001512"/>
+  <g transform="translate(512.0 512.0) scale(0.9953) translate(-635.75 -529)">
+    <path d="M369.5 768V612C369.5 523.4 426.3 423 495.5 370.1C573.8 310.1 662.7 290 760 290H902C886.4 443.4 807.5 540.6 645 545.5C504.7 554.9 437.2 650.1 369.5 768Z" fill="url(#fold)"/><path d="M369.5 768V612C369.5 523.4 426.3 423 495.5 370.1C573.8 310.1 662.7 290 760 290H902C898.6 323.7 892.1 354.6 882.4 382.5H850C656.4 384.1 546.1 378.1 450.5 574Z" fill="url(#band)"/><path d="M369.5 768C434.1 711.9 495.1 637.4 572.5 600.9C604.6 585.8 640 583.5 672 583.5H855.5C823.1 667.7 759.2 728.5 665 728.5H540C474.7 728.5 429.4 742 369.5 768Z" fill="url(#low)"/>
   </g>
 </svg>

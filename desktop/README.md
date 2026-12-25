@@ -26,6 +26,10 @@ npm run tauri dev        # first run compiles ~345 crates (about 1 min)
 
 ```sh
 npm run tauri icon -- ../design/logo/app-icon.svg   # then discard the ios/ and android/ folders
+# extension icons and other single sizes: write to a scratch folder, then copy into place
+npm run tauri icon -- ../design/logo/small.svg --png 16 -o /tmp/icons               # also 32
+npm run tauri icon -- ../design/logo/extension-icon.svg --png 48 -o /tmp/icons      # 512 = extension/assets/logo.png
+npm run tauri icon -- ../design/logo/extension-icon-128.svg --png 128 -o /tmp/icons
 ```
 
 Windows builds run through GitHub Actions (added in Phase 4).

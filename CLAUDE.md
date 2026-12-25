@@ -76,7 +76,7 @@ Do not add: premium access, full analytics dashboard, OODA agent, pattern recogn
 
 ## Look and logo
 
-- Logo sources are the SVGs in `design/logo/`. Regenerate PNGs with `npm run tauri icon` in `desktop/` (see `desktop/README.md`); do not edit PNGs by hand. `small.svg` is for 16 and 32 px, `mark.svg` is the one-color version used inside the UI and for the Mac menu bar.
+- The logo is a green leaf shaped like an E on near-black green (`#001512`), chosen by Ari on 2026-12-25. Sources are the SVGs in `design/logo/`, redrawn from Ari's picture: `logo.svg` (leaf plus name, as given), `logo-on-dark.svg` (same, no background), `leaf.svg` (leaf only), `app-icon.svg`, `extension-icon*.svg`, `profile.svg` (square), `small.svg` (16 and 32 px, and the in-app logo) and `mark.svg` (one color, for the Mac menu bar). `desktop/src/logo.svg` and `extension/assets/logo.svg` are copies of `small.svg`. Regenerate PNGs with `npm run tauri icon` in `desktop/` (see `desktop/README.md`); do not edit PNGs by hand.
 - The extension theme (`extension/lib/theme.css`) and the desktop theme (top of `desktop/src/styles.css`) are two copies with the same values. Change both.
 - EcoPrompt's own look, not DebateIt's: no cream paper, ruled lines, hand-drawn underlines or full stop after the name. What makes it ours: leaf corners (`--eco-r-card`, `--eco-r-btn`: round top-left and bottom-right, like the logo), prompt text in the monospace cut of Recursive, the trim bar (`.eco-trim`: solid = kept, hatched = cut), and one dark readout panel for live watts. Amber (`--eco-spark`, `--eco-cut`) is only for power and cut words.
 - `recursive.woff2` is a subset of Recursive (basic Latin, weights 400 to 900, monospace axis kept). `--eco-mono` always goes with `font-variation-settings: "MONO" 1`.
