@@ -1,0 +1,122 @@
+// widget/widget.js
+// The mini optimizer in the page. Same steps and words as desktop/src/widget.js: change both.
+// content/widget.js finds the text box, reads it when the panel opens, and writes to it.
+
+(async () => {
+  const $ = (id) => document.getElementById(id);
+  $('w-kbd').textContent = navigator.platform.toUpperCase().includes('MAC') ? '⌘↵' : 'Ctrl+↵';
+
+  let replaceMode = false;   // the text box already had text: Insert overwrites it
+  let optimized = '';
+  let inputAtOptimize = '';
+  let tokTimer = null;
+  let grabbing = false;
+
+  const TOO_LONG = 'That text box is too long to load (over 20,000 characters). Paste the part you want to shorten.';
+  const say = (t, err = false) => { const m = $('w-msg'); m.textContent = t; m.classList.toggle('error', err); };
+
+  // Connect to the content script that opened this frame; the token in the address proves it.
+  const tab = await chrome.tabs.getCurrent();
+  if (!tab) return;
+  const port = chrome.tabs.connect(tab.id, { frameId: 0, name: location.hash.slice(1) });
+
+  function resetResult() {
+    optimized = '';
+    $('w-result').hidden = true;
+    say('');
+  }
+
+  function load(text) {
+    replaceMode = text.length > 0;
+    $('w-input').value = text;
+    $('w-tok').textContent = countTokens(text);
+    resetResult();
+  }
+
+  function onOptimize() {
+    const original = $('w-input').value.trim();
+    if (!original) { say('Type or paste a prompt first.', true); return; }
+    const { optimized: out, stats: s } = window.EcoPromptOptimizer.getOptimizationStats(original);
+    optimized = out;
+    inputAtOptimize = $('w-input').value;
+    $('w-out').textContent = out;
+    $('w-stat').textContent = s.tokensSaved > 0
+      ? `−${s.tokensSaved} tokens · ${s.percentReduction}% shorter`
+      : 'Already lean';
+    $('w-trim').style.setProperty('--kept', `${100 - s.percentReduction}%`);
+    window.EcoFootprint.showSavings($('w-saved'), s);
+    $('w-result').hidden = false;
+    say('');
+    $('w-insert').focus();
+  }
+
+  function onInsert() {
+    if (!optimized || $('w-insert').disabled) return;
+    $('w-insert').disabled = true;
+    say('Inserting…');
+    port.postMessage({ type: 'insert', text: optimized, replace: replaceMode });
+  }
+
+  async function copy() {
+    try { await navigator.clipboard.writeText(optimized); return true; } catch (_) { /* the page may forbid it */ }
+    getSelection().selectAllChildren($('w-out'));
+    const ok = document.execCommand('copy');
+    getSelection().removeAllRanges();
+    return ok;
+  }
+
+  const record = (outcome) => ecoRecordUse({ original: inputAtOptimize.trim(), optimized, source: 'widget', outcome });
+
+  port.onMessage.addListener(async (m) => {
+    if (m.type === 'open') {
+      load(m.text);
+      const ta = $('w-input');
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      if (m.tooLong) say(TOO_LONG, true);
+      else if (replaceMode) say('Loaded what is in the text box. Insert will replace it.');
+    }
+    if (m.type === 'text' && grabbing) {
+      grabbing = false;
+      if (!m.text) {
+        say(m.tooLong ? TOO_LONG : 'That text box is empty. Type or paste your prompt above and click Optimize.', true);
+        $('w-input').focus();
+        return;
+      }
+      load(m.text);
+      onOptimize();
+    }
+    if (m.type === 'inserted') {
+      $('w-insert').disabled = false;
+      if (m.ok) {
+        await record('inserted'); // first: closing removes this page
+        port.postMessage({ type: 'close' });
+        return;
+      }
+      const copied = await copy();
+      say(copied ? 'This page didn’t accept the text, so it is copied. Paste it with the usual shortcut.' : 'This page didn’t accept the text. Select it above and copy it.', !copied);
+      if (copied) record('copied');
+    }
+  });
+
+  // Pull in what is in the text box now, then optimize it in one step.
+  $('w-grab').addEventListener('click', () => { grabbing = true; port.postMessage({ type: 'read' }); });
+  $('w-close').addEventListener('click', () => port.postMessage({ type: 'close' }));
+  $('w-opt').addEventListener('click', onOptimize);
+  $('w-insert').addEventListener('click', onInsert);
+  $('w-copy').addEventListener('click', async () => {
+    if (optimized) say(await copy() ? 'Copied.' : 'Could not copy. Use Insert instead.');
+  });
+  $('w-input').addEventListener('input', () => {
+    clearTimeout(tokTimer);
+    tokTimer = setTimeout(() => { $('w-tok').textContent = countTokens($('w-input').value); }, 150);
+    if (optimized && $('w-input').value !== inputAtOptimize) resetResult();
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); port.postMessage({ type: 'close' }); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      if (optimized && $('w-input').value === inputAtOptimize) onInsert(); else onOptimize();
+    }
+  });
+})();

@@ -6,6 +6,9 @@ importScripts(
   '../lib/energy-estimator.js',
   '../lib/storage.js',
   '../lib/ai-energy-database.js',
+  '../lib/token-counter.js',
+  '../lib/consent.js',
+  '../lib/analytics-tracker.js',
 );
 
 // ── State ──────────────────────────────────────────────────────────────────
@@ -38,6 +41,7 @@ chrome.alarms.create(FLUSH_ALARM, { periodInMinutes: FLUSH_PERIOD_MIN });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === FLUSH_ALARM) flushToLocal();
+  if (alarm.name === ECO_RETRY_ALARM) ecoRetrySend();
 });
 
 chrome.runtime.onSuspend.addListener(() => {
@@ -46,13 +50,14 @@ chrome.runtime.onSuspend.addListener(() => {
 
 // ── Energy estimates on or off ─────────────────────────────────────────────
 // Nothing about the user's pages is looked at or kept until they say yes (see
-// lib/energy-consent.js). The content script checks the same key; this is the second lock.
+// lib/consent.js). The content script checks the same key; this is the second lock.
 
 let energyOn = false;
 const energyReady = chrome.storage.local.get('ecoPromptEnergy')
   .then((s) => { energyOn = s.ecoPromptEnergy === true; });
 
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes[ECO_SHARE_KEY]?.newValue === false) ecoDropQueue();
   if (area !== 'local' || !changes.ecoPromptEnergy) return;
   energyOn = changes.ecoPromptEnergy.newValue === true;
   if (!energyOn) {
@@ -62,7 +67,7 @@ chrome.storage.onChanged.addListener((changes, area) => {
   }
 });
 
-// First install: open Settings, where the question appears.
+// First install: open the full page, where the questions appear.
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === 'install') chrome.runtime.openOptionsPage();
 });
@@ -234,19 +239,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     sendResponse({ metrics, ai, totalWatts });
   }
 
-  // Options page requests full history.
+  // Optimize or a widget Insert: numbers and labels only.
+  if (message.type === 'RECORD_USE') {
+    ecoTrackUse(message.input).then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'GET_USE_STATUS') {
+    ecoUseStatus().then(sendResponse);
+    return true;
+  }
+
+  if (message.type === 'RESET_USER_ID') {
+    ecoResetUserId().then(() => sendResponse({ ok: true }));
+    return true;
+  }
+
+  // Energy tab requests full history.
   if (message.type === 'GET_HISTORY') {
     readHistory().then((history) => sendResponse({ history }));
     return true; // keep channel open for async response
   }
 
-  // Options page requests the daily rollup (Week view).
+  // Energy tab requests the daily rollup (Week view).
   if (message.type === 'GET_DAILY') {
     readDaily().then((daily) => sendResponse({ daily }));
     return true;
   }
 
-  // Options page requests history to be cleared.
+  // Energy tab requests history to be cleared.
   if (message.type === 'CLEAR_HISTORY') {
     clearHistory().then(() => sendResponse({ ok: true }));
     return true;

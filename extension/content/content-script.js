@@ -395,7 +395,7 @@
     whenIdle(() => setTimeout(begin, SETTLE_DELAY_MS));
   }
 
-  // Off until the user says yes (lib/energy-consent.js): nothing is measured before that.
+  // Off until the user says yes (lib/consent.js): nothing is measured before that.
   // Turning it on or off later takes effect on open pages without a reload.
   let energyOn = false;
 

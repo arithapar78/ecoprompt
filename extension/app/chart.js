@@ -1,4 +1,4 @@
-// options/chart.js
+// app/chart.js
 // Role: pure chart layer — data shaping, scales, drawing, hit-testing.
 //
 // Everything here is a pure function of (data, options) except the draw calls,
@@ -709,127 +709,6 @@
     return hits;
   }
 
-  // ── Pie chart ─────────────────────────────────────────────────────────────
-
-  /**
-   * Donut of Wh share by site, sorted descending with sub-2% folded into Other.
-   * Thin slices get leader lines instead of inline labels.
-   */
-  function drawPie(canvas, model, opts) {
-    const { isDark } = opts;
-    const g = prepareCanvas(canvas);
-    const theme = chartTheme();
-    const { ctx, W, H } = g;
-    const hits = [];
-
-    const slices = model.slices.filter((s) => s.visible !== false);
-    const total = slices.reduce((s, x) => s + x.wh, 0);
-    if (total <= 0) return hits;
-
-    const cx = W / 2;
-    const cy = H / 2 + 2;
-    const R  = Math.max(30, Math.min(W, H) / 2 - 30);
-    const rInner = R * 0.58;
-
-    ctx.save();
-
-    // A single series would render as a degenerate 360° wedge with a seam, so
-    // draw it as a clean full ring instead.
-    if (slices.length === 1) {
-      const s = slices[0];
-      ctx.beginPath();
-      ctx.arc(cx, cy, R, 0, Math.PI * 2);
-      ctx.arc(cx, cy, rInner, 0, Math.PI * 2, true);
-      ctx.fillStyle = siteColor(s.key, isDark);
-      ctx.fill();
-      hits.push({
-        x: cx, y: cy - (R + rInner) / 2, r: (R - rInner) / 2,
-        label: s.label, color: siteColor(s.key, isDark),
-        value: s.wh, unit: 'Wh', share: 1, isPie: true,
-      });
-    } else {
-      let a0 = -Math.PI / 2;
-      for (const s of slices) {
-        const share = s.wh / total;
-        const a1 = a0 + share * Math.PI * 2;
-        const color = s.key === '__other__' ? (isDark ? '#6b7280' : '#9ca3af') : siteColor(s.key, isDark);
-
-        ctx.beginPath();
-        ctx.moveTo(cx, cy);
-        ctx.arc(cx, cy, R, a0, a1);
-        ctx.closePath();
-        ctx.fillStyle = color;
-        ctx.fill();
-
-        const mid = (a0 + a1) / 2;
-        hits.push({
-          x: cx + Math.cos(mid) * (R * 0.75),
-          y: cy + Math.sin(mid) * (R * 0.75),
-          r: Math.max(10, R * 0.25),
-          label: s.label, color, value: s.wh, unit: 'Wh', share, isPie: true,
-        });
-        a0 = a1;
-      }
-
-      // Punch the donut hole.
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.beginPath();
-      ctx.arc(cx, cy, rInner, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
-
-      // Labels: inline for fat slices, leader lines for thin ones.
-      ctx.font = '11px Recursive, -apple-system, system-ui, sans-serif';
-      ctx.textBaseline = 'middle';
-      let b0 = -Math.PI / 2;
-      for (const s of slices) {
-        const share = s.wh / total;
-        const mid = b0 + (share * Math.PI * 2) / 2;
-        b0 += share * Math.PI * 2;
-        const text = `${s.label} · ${s.wh.toFixed(1)} Wh · ${(share * 100).toFixed(1)}%`;
-
-        if (share >= 0.08) {
-          const lx = cx + Math.cos(mid) * (R * 0.78);
-          const ly = cy + Math.sin(mid) * (R * 0.78);
-          ctx.textAlign = 'center';
-          ctx.fillStyle = pieLabelInk(isDark);
-          ctx.fillText(`${(share * 100).toFixed(0)}%`, lx, ly);
-        } else {
-          const ex = cx + Math.cos(mid) * (R + 8);
-          const ey = cy + Math.sin(mid) * (R + 8);
-          const right = Math.cos(mid) >= 0;
-          const tx = right ? Math.min(ex + 26, W - 4) : Math.max(ex - 26, 4);
-          ctx.strokeStyle = theme.faint;
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(cx + Math.cos(mid) * R, cy + Math.sin(mid) * R);
-          ctx.lineTo(ex, ey);
-          ctx.lineTo(tx, ey);
-          ctx.stroke();
-          ctx.textAlign = right ? 'left' : 'right';
-          ctx.fillStyle = theme.label;
-          ctx.fillText(text, right ? tx + 3 : tx - 3, ey);
-        }
-      }
-    }
-
-    // Centre total.
-    ctx.textAlign = 'center';
-    ctx.fillStyle = theme.total;
-    ctx.font = '600 17px Recursive, -apple-system, system-ui, sans-serif';
-    ctx.fillText(formatValue(total, total), cx, cy - 5);
-    ctx.font = '11px Recursive, -apple-system, system-ui, sans-serif';
-    ctx.fillStyle = theme.faint;
-    ctx.fillText('Wh total', cx, cy + 12);
-
-    ctx.restore();
-    return hits;
-  }
-
-  function pieLabelInk(isDark) {
-    return isDark ? 'rgba(26,28,24,0.9)' : 'rgba(255,255,255,0.95)';
-  }
-
   /** Empty state: axis baseline at zero, no fabricated ceiling. */
   function drawEmptyGrid(canvas, isDark) {
     const g = prepareCanvas(canvas);
@@ -870,7 +749,7 @@
     niceNum, linearTicks, logTicks, formatValue, formatTicks,
     makeScale, shouldAutoLog, median,
     bucketHistory, hourlyWh, dailyColumns, pieSlices,
-    prepareCanvas, chartTheme, drawLine, drawBars, drawPie, drawEmptyGrid, hitTest,
+    prepareCanvas, chartTheme, drawLine, drawBars, drawEmptyGrid, hitTest,
   };
 
 })(typeof window !== 'undefined' ? window : globalThis);

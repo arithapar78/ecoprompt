@@ -304,70 +304,109 @@ for (const [input, want] of [
   check(got === want, `meaning kept: ${JSON.stringify(input.slice(0, 40))}`, `got: ${JSON.stringify(got)}`);
 }
 
-// ── Analytics events use the same counter as the popup ───────────────────────
-// Loads token-counter.js + analytics-tracker.js the way popup.html does, with stubbed
-// chrome.storage / fetch, and checks the event's numbers equal getTokenStats().
+// ── Counts: opt-in, numbers only, once per prompt, retried ───────────────────
+// Loads the scripts the way the service worker does, with stubbed chrome.* and fetch.
+// Every event is also run through the real server validator.
 
 async function analyticsChecks() {
-  const store = {};
-  const sent = [];
+  const { validateEvent } = require('../../functions/validate');
+  const read = (f) => fs.readFileSync(path.join(LIB, f), 'utf8');
+  const area = (store) => ({
+    get: async (k) => Object.fromEntries([].concat(k).filter((x) => x in store).map((x) => [x, structuredClone(store[x])])),
+    set: async (o) => { Object.assign(store, structuredClone(o)); },
+    remove: async (k) => { for (const x of [].concat(k)) delete store[x]; },
+  });
+  const store = { ecoPromptAnalyticsConsent: true, ecoPromptLocalOptimizationEvents: [{ tokensSaved: 7 }, { tokensSaved: 5 }] };
+  const session = {}, alarms = [];
+  let sent = [], status = 200;
   const sb = {
-    window: {}, console: { log() {}, warn() {}, error() {} },
-    crypto: require('crypto').webcrypto,
-    fetch: async (_u, o) => { sent.push(JSON.parse(o.body)); return { ok: true, json: async () => ({}) }; },
+    console, crypto: require('crypto').webcrypto, TextEncoder, AbortSignal,
+    fetch: async (_u, o) => {
+      if (status === 0) throw new Error('offline');
+      if (status === 200) sent.push(JSON.parse(o.body));
+      return { status };
+    },
     chrome: {
-      runtime: { getManifest: () => ({ version: 'test' }) },
-      storage: { local: {
-        get: async (k) => ({ [k]: store[k] }),
-        set: async (o) => { Object.assign(store, o); },
-        remove: async (k) => { delete store[k]; },
-      } },
+      runtime: { getManifest: () => ({ version: '10.3.0' }), sendMessage: (m) => { messages.push(m); return sb.ecoTrackUse(m.input); } },
+      alarms: { create: (n) => alarms.push(n) },
+      storage: { local: area(store), session: area(session) },
     },
   };
+  const messages = [];
   sb.window = sb;
   vm.createContext(sb);
-  for (const f of ['token-counter.js', 'analytics-tracker.js']) {
-    vm.runInContext(fs.readFileSync(path.join(LIB, f), 'utf8'), sb, { filename: f });
+  for (const f of ['token-counter.js', 'consent.js', 'analytics-tracker.js', 'record-use.js']) vm.runInContext(read(f), sb, { filename: f });
+
+  let n = 0;
+  const use = (extra = {}) => sb.ecoRecordUse({ original: `please help me with thing ${n++}`, optimized: `help me with ${n}`, source: 'app', outcome: 'optimized', ...extra });
+
+  await use();
+  check(sent.length === 0 && !store.ecoPromptShareQueue, 'counts: nothing is sent or queued before the user chooses');
+  check(!store.ecoPromptAnonymousUserId, 'counts: no ID is made before the user chooses');
+  check(store.ecoPromptTotals.prompts === 3 && store.ecoPromptTotals.tokensSaved > 12, 'counts: the running total includes the old list');
+  check(!('ecoPromptLocalOptimizationEvents' in store), 'counts: the old list is gone');
+  store.ecoPromptShareCounts = true; // a yes to the 10.2.0 question, which did not cover the widget
+  await use();
+  check(sent.length === 0, 'counts: a yes to an older question is not enough');
+  await sb.ecoSetShareChoice(false);
+  await use();
+  check(sent.length === 0, 'counts: nothing is sent when sharing is off');
+  await sb.ecoSetShareChoice(true);
+
+  await use({ original: 'please help me with SECRETWORD', optimized: 'help me with SECRETWORD' });
+  check(sent.length === 1, 'counts: sent after a yes');
+  check(!JSON.stringify([sent, messages, store, session]).includes('SECRETWORD'), 'counts: prompt text is never sent, passed on or stored');
+  await use({ original: 'please help me with SECRETWORD', optimized: 'help me with SECRETWORD', source: 'widget', outcome: 'inserted' });
+  check(sent.length === 1, 'counts: the same prompt counts once, wherever it is used');
+
+  sent = [];
+  for (const outcome of ['inserted', 'copied']) await use({ source: 'widget', outcome });
+  await use();
+  check(JSON.stringify(sent.map((e) => [e.source, e.action, e.insertOutcome ?? null])) === JSON.stringify([
+    ['widget', 'insert', 'inserted'], ['widget', 'insert', 'copied'], ['prompt-generator-widget', 'optimize', null]]), 'counts: labels for the widget and the page');
+  for (const e of sent) {
+    const v = validateEvent(e);
+    check(v.ok, 'counts: the server accepts the event', v.error);
+    check(Object.keys(e).every((k) => k in v.event), 'counts: no field the server does not know');
+    check(e.platform === 'EcoPrompt' && e.counterVersion === 2, 'counts: platform and counter version');
   }
-  // Opt-in: no choice, the old auto-enabled key, and "off" must all send nothing.
-  const track = () => sb.window.ecoTrackPromptOptimization({ originalPrompt: 'please help me', optimizedPrompt: 'help me' });
-  await track();
-  check(sent.length === 0, 'analytics: nothing is sent before the user chooses');
-  store.ecoPromptAnalyticsConsent = true;
-  await track();
-  check(sent.length === 0, 'analytics: the old auto-enabled setting does not count as consent');
-  await sb.window.ecoSetShareConsent(false);
-  await track();
-  check(sent.length === 0, 'analytics: nothing is sent when sharing is off');
-  await sb.window.ecoSetShareConsent(true);
-  await track();
-  check(sent.length === 1, 'analytics: sent once after the user turns sharing on');
-  check(!JSON.stringify(sent).includes('help me'), 'analytics: event contains no prompt text');
-  check(!/ecoPrompt(AnalyticsConsent|ShareCounts)/.test(
-    fs.readFileSync(path.join(LIB, '..', 'popup', 'popup.js'), 'utf8')), 'analytics: popup never sets consent by itself');
+
+  sent = []; status = 0;
+  await use(); await use();
+  check(store.ecoPromptShareQueue.length === 2 && alarms.includes('ecoShareRetry'), 'counts: kept for later when offline');
+  status = 200;
+  await vm.runInContext('ecoRetrySend()', sb);
+  check(sent.length === 2 && store.ecoPromptShareQueue.length === 0, 'counts: sent on retry');
+  status = 400; await use();
+  check(store.ecoPromptShareQueue.length === 0, 'counts: an event the server refuses is dropped');
+  status = 0; await use();
+  await vm.runInContext('ecoDropQueue()', sb);
+  check(!store.ecoPromptShareQueue, 'counts: turning sharing off forgets what was waiting');
+  status = 200;
+
   const stats = vm.runInContext('getTokenStats', sb);
   const cases = {
-    empty: ['', ''],
     emoji: ['Hey 😀 can you please make this sound nicer 🙏 thanks!!!', 'Make this nicer 🙏'],
     long: ['Please kindly explain this thing. '.repeat(300).slice(0, 10000), 'Explain this thing. '.repeat(300).slice(0, 4000)],
-    words: ['a b c d e f g h i j k l m n o p q r s t', 'a b c d e'],  // old formula read words*1.3 here
+    words: ['a b c d e f g h i j k l m n o p q r s t', 'a b c d e'],
   };
-  check(cases.long[0].length === 10000, 'analytics: 10,000-char fixture is 10,000 chars');
-  for (const [name, [o, p2]] of Object.entries(cases)) {
-    sent.length = 0;
-    await sb.window.ecoTrackPromptOptimization({ originalPrompt: o, optimizedPrompt: p2 });
-    const ev = sent[0];
-    const want = stats(o, p2);
-    check(!!ev, `analytics(${name}): event sent`);
-    if (!ev) continue;
-    check(ev.originalTokens === want.original && ev.optimizedTokens === want.optimized && ev.tokensSaved === want.saved,
-      `analytics(${name}): event tokens equal getTokenStats`,
-      JSON.stringify({ ev: [ev.originalTokens, ev.optimizedTokens, ev.tokensSaved], want }));
-    check(ev.originalTokens === (o ? Math.ceil(o.length / 4) : 0), `analytics(${name}): original = ceil(chars/4)`);
-    check(ev.counterVersion === 2, `analytics(${name}): counterVersion is 2`);
+  for (const [name, [original, optimized]] of Object.entries(cases)) {
+    sent = [];
+    await use({ original, optimized });
+    const want = stats(original, optimized);
+    check(sent[0]?.originalTokens === want.original && sent[0].optimizedTokens === want.optimized && sent[0].tokensSaved === want.saved, `counts(${name}): same tokens as the screen`);
+    check(want.original === Math.ceil(original.length / 4), `counts(${name}): ceil(chars/4)`);
   }
   check(stats('', '').original === 0 && stats('', '').saved === 0, 'empty text counts 0');
-  check(sb.window.ecoEstimateTokens === undefined, 'analytics-tracker has no private token estimator');
+
+  // No script may switch sharing on by itself, or log anything.
+  for (const dir of ['app', 'widget', 'content', 'background', 'lib']) {
+    for (const f of fs.readdirSync(path.join(LIB, '..', dir)).filter((x) => x.endsWith('.js'))) {
+      const src = fs.readFileSync(path.join(LIB, '..', dir, f), 'utf8');
+      if (f !== 'consent.js') check(!/ecoPromptShareCounts|ecoSetShareChoice\(true/.test(src), `${dir}/${f}: does not touch the sharing choice`);
+      check(!/console\.\w+\(/.test(src), `${dir}/${f}: logs nothing`);
+    }
+  }
 }
 
 analyticsChecks().then(() => {

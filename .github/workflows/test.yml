@@ -33,6 +33,9 @@ jobs:
       - name: Extension sampling test
         run: node extension/test/sampling-fidelity.js
 
+      - name: Extension matches the desktop app
+        run: node extension/test/desktop-parity.js
+
       - name: Desktop tests
         working-directory: desktop
         run: |

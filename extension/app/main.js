@@ -1,0 +1,167 @@
+// app/main.js
+// Tabs, the optimizer, and Settings. Same behaviour and words as desktop/src/main.js.
+
+const TOKEN_DEBOUNCE_MS = 150;
+const COPY_FEEDBACK_MS = 1400;
+const $ = (id) => document.getElementById(id);
+
+// ── Tabs ─────────────────────────────────────────────────────────────────────
+
+const TABS = ['optimizer', 'energy', 'settings'];
+// Addresses used before 10.3.0, in case someone bookmarked one.
+const OLD_TABS = { history: 'energy', accuracy: 'energy', about: 'settings' };
+
+function selectTab(name) {
+  for (const t of TABS) {
+    const on = t === name;
+    $(`tab-${t}`).setAttribute('aria-selected', String(on));
+    $(`tab-${t}`).tabIndex = on ? 0 : -1;
+    $(`view-${t}`).hidden = !on;
+  }
+  document.querySelector('.content').scrollTop = 0;
+  history.replaceState(null, '', `#${name}`);
+  if (name === 'energy') loadAndRender();
+  if (name === 'settings') refreshSettings();
+}
+
+function tabFromHash() {
+  const name = location.hash.slice(1);
+  const tab = OLD_TABS[name] ?? name;
+  selectTab(TABS.includes(tab) ? tab : 'optimizer');
+}
+
+for (const t of TABS) $(`tab-${t}`).addEventListener('click', () => selectTab(t));
+document.querySelector('.topbar').addEventListener('keydown', (e) => {
+  const step = { ArrowRight: 1, ArrowLeft: TABS.length - 1 }[e.key];
+  const cur = TABS.findIndex((t) => document.activeElement === $(`tab-${t}`));
+  if (!step || cur < 0) return;
+  const next = TABS[(cur + step) % TABS.length];
+  selectTab(next);
+  $(`tab-${next}`).focus();
+});
+window.addEventListener('hashchange', tabFromHash);
+
+$('expand-btn').addEventListener('click', () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL(`app/index.html${location.hash}`) });
+  window.close();
+});
+
+// ── Light or dark ────────────────────────────────────────────────────────────
+
+function showTheme() {
+  $('theme-btn').title = `Switch to ${EcoTheme.isDark() ? 'light' : 'dark'} mode`;
+  $('theme-btn').setAttribute('aria-label', $('theme-btn').title);
+  $('theme-auto').checked = EcoTheme.auto();
+}
+document.addEventListener('eco-theme', showTheme);
+showTheme();
+$('theme-btn').addEventListener('click', () => EcoTheme.set(EcoTheme.isDark() ? 'light' : 'dark'));
+$('theme-auto').addEventListener('change', (e) => {
+  EcoTheme.set(e.target.checked ? null : EcoTheme.isDark() ? 'dark' : 'light');
+});
+
+// ── Optimizer ────────────────────────────────────────────────────────────────
+
+let lastOptimized = '';
+let debounceId = null;
+let copyTimer = null;
+
+$('kbd').textContent = navigator.platform.toUpperCase().includes('MAC') ? '⌘↵' : 'Ctrl+↵';
+
+// Same conversions and rounding as desktop/src/main.js.
+function formatSavings(s) {
+  const wh = s.energySavedWh;
+  return {
+    energy: wh < 0.001 ? (wh * 1000).toFixed(4) : wh.toFixed(6),
+    unit: wh < 0.001 ? 'mWh' : 'Wh',
+    water: (s.waterSavedLiters * 1000).toFixed(4),
+    co2: (s.co2SavedGrams * 1000).toFixed(3),
+  };
+}
+
+$('input').addEventListener('input', () => {
+  clearTimeout(debounceId);
+  debounceId = setTimeout(() => { $('live-tokens').textContent = countTokens($('input').value); }, TOKEN_DEBOUNCE_MS);
+});
+
+function onOptimize() {
+  const original = $('input').value.trim();
+  if (!original) return;
+  const { optimized, stats: s } = window.EcoPromptOptimizer.getOptimizationStats(original);
+  lastOptimized = optimized;
+  $('output').textContent = optimized;
+  $('tok-before').textContent = s.originalTokens;
+  $('tok-after').textContent = s.optimizedTokens;
+  $('tok-saved').textContent = s.tokensSaved;
+  $('reduction').textContent = `${s.percentReduction}%`;
+  $('trim').style.setProperty('--kept', `${100 - s.percentReduction}%`);
+  $('words-removed').textContent = `${s.wordsRemoved} words`;
+  const f = formatSavings(s);
+  $('energy').textContent = f.energy;
+  $('energy-unit').textContent = f.unit;
+  $('water').textContent = f.water;
+  $('co2').textContent = f.co2;
+  EcoFootprint.showSavings($('saved-note'), s);
+  $('result').classList.remove('hidden');
+  ecoRecordUse({ original, optimized, source: 'app', outcome: 'optimized' });
+}
+$('optimize').addEventListener('click', onOptimize);
+window.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !$('view-optimizer').hidden) { e.preventDefault(); onOptimize(); }
+});
+
+$('copy').addEventListener('click', async () => {
+  if (!lastOptimized) return;
+  let ok = true;
+  try { await navigator.clipboard.writeText(lastOptimized); } catch (_) { ok = false; }
+  $('copy').textContent = ok ? 'Copied' : 'Could not copy';
+  clearTimeout(copyTimer);
+  copyTimer = setTimeout(() => { $('copy').textContent = 'Copy'; }, COPY_FEEDBACK_MS);
+});
+
+// ── The desktop app: a banner until it is closed, and a card in Settings ─────
+
+const closeDesktopBanner = () => {
+  $('desktop-banner').hidden = true;
+  chrome.storage.local.set({ ecoPromptDesktopBannerClosed: true });
+};
+chrome.storage.local.get('ecoPromptDesktopBannerClosed')
+  .then((s) => { $('desktop-banner').hidden = s.ecoPromptDesktopBannerClosed === true; });
+$('desktop-banner-no').addEventListener('click', closeDesktopBanner);
+$('desktop-banner').querySelector('a').addEventListener('click', closeDesktopBanner);
+
+// ── Settings ─────────────────────────────────────────────────────────────────
+
+$('about-version').textContent = `Version ${chrome.runtime.getManifest().version}`;
+
+async function refreshSettings() {
+  const widgetOn = (await chrome.storage.local.get('ecoPromptWidget')).ecoPromptWidget !== false;
+  $('widget-toggle').checked = widgetOn;
+  $('widget-status').classList.toggle('ok', widgetOn);
+  $('widget-status').textContent = widgetOn
+    ? 'Ready. The widget appears next to text boxes on pages you open or reload.' : 'Off.';
+
+  $('energy-toggle').checked = (await ecoGetEnergyChoice()) === true;
+
+  const share = await ecoGetShareChoice();
+  const use = await chrome.runtime.sendMessage({ type: 'GET_USE_STATUS' });
+  $('share-toggle').checked = share === true;
+  $('share-status').classList.toggle('ok', share === true);
+  $('share-status').textContent = share === true ? `Sharing is on. ${use.waiting} waiting to send.`
+    : share === false ? 'Sharing is off. Nothing is queued or sent.' : 'Not chosen yet. Nothing is queued or sent.';
+  $('share-totals').textContent = `Your total so far (an estimate, from prompts you optimized here or inserted): ${use.tokensSaved.toLocaleString()} tokens saved across ${use.prompts.toLocaleString()} prompts.`;
+}
+
+$('widget-toggle').addEventListener('change', (e) => chrome.storage.local.set({ ecoPromptWidget: e.target.checked }));
+$('energy-toggle').addEventListener('change', (e) => ecoSetEnergyChoice(e.target.checked));
+$('share-toggle').addEventListener('change', (e) => ecoSetShareChoice(e.target.checked));
+$('share-reset').addEventListener('click', async () => {
+  await chrome.runtime.sendMessage({ type: 'RESET_USER_ID' });
+  $('share-status').textContent = 'Anonymous ID reset.';
+});
+chrome.storage.onChanged.addListener((_, area) => { if (area === 'local' && !$('view-settings').hidden) refreshSettings(); });
+
+// ── Start ────────────────────────────────────────────────────────────────────
+
+tabFromHash();
+ecoAskOnce();

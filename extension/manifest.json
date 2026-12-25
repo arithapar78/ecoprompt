@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EcoPrompt",
-  "version": "10.2.0",
+  "version": "10.3.0",
   "description": "Shorten AI prompts in your browser and see an estimate of the energy your pages use.",
 
   "permissions": [
@@ -28,7 +28,7 @@
         "https://*.stripe.com/*",
         "https://checkout.stripe.com/*"
       ],
-      "js": ["content/content-script.js"],
+      "js": ["content/content-script.js", "content/widget.js"],
       "run_at": "document_idle",
       "all_frames": false,
       "match_about_blank": false
@@ -43,7 +43,7 @@
   },
 
   "action": {
-    "default_popup": "popup/popup.html",
+    "default_popup": "app/index.html?popup",
     "default_title": "EcoPrompt",
     "default_icon": {
       "16":  "assets/icon-16.png",
@@ -53,5 +53,12 @@
     }
   },
 
-  "options_page": "options/options.html"
+  "options_page": "app/index.html",
+
+  "web_accessible_resources": [
+    {
+      "resources": ["widget/widget.html", "assets/logo.svg"],
+      "matches": ["http://*/*", "https://*/*"]
+    }
+  ]
 }
