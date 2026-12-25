@@ -123,5 +123,5 @@
 
   // The text box is read only after a yes. A no switches the button off and closes this panel.
   await ecoAsk(ECO_WIDGET_QUESTION);
-  port.postMessage({ type: 'start' });
+  if (await ECO_WIDGET_QUESTION.get() === true) port.postMessage({ type: 'start' });
 })();
