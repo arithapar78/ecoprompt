@@ -149,7 +149,7 @@ async function refreshSettings() {
   $('share-status').classList.toggle('ok', share === true);
   $('share-status').textContent = share === true ? `Sharing is on. ${use.waiting} waiting to send.`
     : share === false ? 'Sharing is off. Nothing is queued or sent.' : 'Not chosen yet. Nothing is queued or sent.';
-  $('share-totals').textContent = `Your total so far (an estimate, from prompts you optimized here or inserted): ${use.tokensSaved.toLocaleString()} tokens saved across ${use.prompts.toLocaleString()} prompts.`;
+  $('share-totals').textContent = `Your total so far (an estimate, from prompts you optimized here or inserted): ${use.tokensSaved.toLocaleString()} tokens saved across ${use.prompts.toLocaleString()} ${use.prompts === 1 ? 'prompt' : 'prompts'}.`;
 }
 
 $('widget-toggle').addEventListener('change', (e) => chrome.storage.local.set({ ecoPromptWidget: e.target.checked }));
