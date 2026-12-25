@@ -18,7 +18,7 @@ exports.trackOptimizationEvent = onRequest(
   createTrackHandler({ db, FieldValue: admin.firestore.FieldValue })
 );
 
-// Combined totals for learntav.com. No key: it returns nothing per user or per day.
+// Combined numbers for learntav.com. No key: it returns nothing about single users.
 exports.getPublicTotals = onRequest(
   {
     cors: true,

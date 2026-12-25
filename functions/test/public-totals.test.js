@@ -7,27 +7,50 @@ const { createPublicTotalsHandler, CACHE_MS } = require("../public-totals");
 const { savingsEstimate } = require("../stats");
 const { mockRes } = require("./fakeFirestore");
 
-const docs = [
-  // Written before the event counter existed.
-  { userId: "eco_secret_a", month: "2026-10", promptsOptimized: 3, originalTokens: 300, optimizedTokens: 200, tokensSaved: 100 },
-  // Two of these five were inserts.
-  { userId: "eco_secret_b", month: "2026-12", eventCount: 5, promptsOptimized: 3, originalTokens: 700, optimizedTokens: 300, tokensSaved: 400,
-    byPlatform: { "desktop-mac": { events: 5, tokensSaved: 400, originalTokens: 700, optimizedTokens: 300 } } }
-];
+const NOW = Date.parse("2026-12-25T12:00:00Z");
+const slice = (events, originalTokens, tokensSaved) => ({ events, tokensSaved, originalTokens, optimizedTokens: originalTokens - tokensSaved });
+const doc = (userId, when, events, originalTokens, tokensSaved, over = {}) => ({
+  userId, ...when, eventCount: events, promptsOptimized: events,
+  originalTokens, optimizedTokens: originalTokens - tokensSaved, tokensSaved, ...over
+});
+const dec = { month: "2026-12" };
+const store = {
+  monthlyUserStats: [
+    // Written before the event counter existed.
+    { userId: "eco_secret_a", month: "2026-10", promptsOptimized: 3, originalTokens: 300, optimizedTokens: 200, tokensSaved: 100 },
+    doc("eco_secret_a", dec, 1, 100, 50),
+    // Two of these five were inserts.
+    doc("eco_secret_b", dec, 5, 700, 300, {
+      promptsOptimized: 3,
+      byPlatform: { "desktop-mac": slice(5, 700, 300) },
+      byAction: { optimize: slice(3, 400, 200), insert: slice(2, 300, 100) }
+    }),
+    doc("eco_secret_c", dec, 1, 100, 50),
+    doc("eco_secret_d", { month: "2099-01" }, 1, 100, 0)
+  ],
+  dailyUserStats: [
+    ...["a", "b", "c"].map((u) => doc(`eco_secret_${u}`, { date: "2026-12-24" }, 1, 100, 10)),
+    ...["a", "b"].map((u) => doc(`eco_secret_${u}`, { date: "2026-12-25" }, 1, 100, 10)),
+    // The third person saved nothing, so this day still shows only two people.
+    doc("eco_secret_c", { date: "2026-12-25" }, 1, 100, 0),
+    ...["a", "b", "c"].map((u) => doc(`eco_secret_${u}`, { date: "2026-10-01" }, 1, 100, 10)),
+    ...["a", "b", "c"].map((u) => doc(`eco_secret_${u}`, { date: "2099-01-01" }, 1, 100, 10))
+  ]
+};
 
 function fakeDb(state = {}) {
   state.reads = 0;
-  return {
-    collection: (name) => ({
-      async get() {
-        assert.equal(name, "monthlyUserStats");
-        state.reads++;
-        if (state.fail) throw new Error("down");
-        return { docs: docs.map((d) => ({ data: () => d })) };
-      }
-    })
-  };
+  const query = (rows) => ({
+    where: (key, op, value) => query(rows.filter((r) => (op === ">=" ? r[key] >= value : r[key] <= value))),
+    async get() {
+      state.reads++;
+      if (state.fail) throw new Error("down");
+      return { docs: rows.map((d) => ({ data: () => d })) };
+    }
+  });
+  return { collection: (name) => query(store[name]) };
 }
+const handlerFor = (state, now = () => NOW) => createPublicTotalsHandler({ db: fakeDb(state), now });
 const call = async (handler, method = "GET") => {
   const res = mockRes();
   res.headers = {};
@@ -36,32 +59,38 @@ const call = async (handler, method = "GET") => {
   return res;
 };
 
-test("returns combined totals and nothing else, without a key", async () => {
-  const res = await call(createPublicTotalsHandler({ db: fakeDb() }));
+test("returns combined numbers without a key, and only groups of 3 people or more", async () => {
+  const res = await call(handlerFor());
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, {
-    prompts: 8, originalTokens: 1000, tokensSaved: 500,
-    estimatedEnergyWhSaved: 0.5, estimatedWaterMlSaved: 0.9
+    prompts: 11, originalTokens: 1300, tokensSaved: 500,
+    estimatedEnergyWhSaved: 0.5, estimatedWaterMlSaved: 0.9,
+    minPeople: 3,
+    days: [{ name: "2026-12-24", prompts: 3, tokensSaved: 30 }],
+    months: [{ name: "2026-12", prompts: 7, tokensSaved: 400 }],
+    platforms: [], // the extension has two people, the Mac app one
+    actions: [{ name: "optimize", prompts: 8, tokensSaved: 400 }]
   });
+  assert.doesNotMatch(JSON.stringify(res.body), /secret|2099/);
   assert.match(res.headers["Cache-Control"], /max-age=3600/);
 });
 
 test("reads the database once an hour, also for visitors at the same moment", async () => {
   const state = {};
-  let clock = 0;
-  const handler = createPublicTotalsHandler({ db: fakeDb(state), now: () => clock });
+  let clock = NOW;
+  const handler = handlerFor(state, () => clock);
   await Promise.all([call(handler), call(handler)]);
-  clock = CACHE_MS - 1;
-  await call(handler);
-  assert.equal(state.reads, 1);
-  clock = CACHE_MS;
+  clock = NOW + CACHE_MS - 1;
   await call(handler);
   assert.equal(state.reads, 2);
+  clock = NOW + CACHE_MS;
+  await call(handler);
+  assert.equal(state.reads, 4);
 });
 
 test("a failed read is a 500 without details, and is not cached", async () => {
   const state = { fail: true };
-  const handler = createPublicTotalsHandler({ db: fakeDb(state) });
+  const handler = handlerFor(state);
   const log = console.error;
   console.error = () => {};
   const res = await call(handler);
@@ -74,7 +103,7 @@ test("a failed read is a 500 without details, and is not cached", async () => {
 });
 
 test("only GET", async () => {
-  assert.equal((await call(createPublicTotalsHandler({ db: fakeDb() }), "POST")).statusCode, 405);
+  assert.equal((await call(handlerFor(), "POST")).statusCode, 405);
 });
 
 test("energy and water per token match the optimizer in the apps", () => {

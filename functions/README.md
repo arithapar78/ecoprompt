@@ -2,7 +2,7 @@
 
 - `trackOptimizationEvent` (POST, public): anonymous token-count events from the extension and desktop/mobile apps. No prompt text is ever sent or stored. Energy/token figures are estimates.
 - `getAnalyticsStats` (GET, `x-admin-key`): aggregates for `admin-dashboard/`. Optional `?platform=<allow-listed platform|all>`.
-- `getPublicTotals` (GET, public, no key): the all-time combined totals shown at the top of the EcoPrompt page on learntav.com. Never add anything per user, per day or per platform here: with few users, that would show what one person did. The answer is cached for an hour.
+- `getPublicTotals` (GET, public, no key): combined numbers for the EcoPrompt and analytics pages on learntav.com. All-time totals, plus the last 31 days, last 12 months, platforms and actions. Each of those is left out unless at least 3 random IDs saved tokens in it (`MIN_PEOPLE` in `public-totals.js`), because the website's privacy page promises that. Never add user IDs, labels or user counts. The answer is cached for an hour.
 
 Code layout: `public-totals.js` (public totals handler, db injected), `validate.js` (pure validation, limits, counter builder), `track.js` (handler, db injected), `stats.js` (pure counter readers), `index.js` (wiring).
 
