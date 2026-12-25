@@ -13,8 +13,12 @@ This is a Manifest V3 Chrome extension with no external dependencies or bundler.
 **Data flow for energy display:**
 1. `content/content-script.js` runs on every page and samples DOM/network/media metrics, then posts them to the service worker via `chrome.runtime.sendMessage`. Reporting is **visibility-gated**: nothing is sent unless the tab is visible AND focused (or was visible in the last 60s), and both the sampler and the report timer stop entirely while the tab is hidden. Background tabs generate zero messages and zero timers.
 2. `background/service-worker.js` receives metrics, calls `estimateWatts()` for frontend cost, then calls `resolveAIWatts()` to detect the AI platform and compute backend inference cost. Tab URL/title come from an in-memory cache fed by `tabs.onUpdated`/`onActivated`, not a `chrome.tabs.get` per message. The sum (`totalWatts`) is stored in `tabTotalWatts[tabId]` and appended via `appendWatts()`.
-3. `popup/popup.js` polls `GET_METRICS` every 5s and displays `totalWatts` directly — it uses the service worker's pre-computed value, not its own local estimate.
-4. `options/options.html` (the settings/history page) requests `GET_HISTORY` and renders the stored array as a bar chart.
+3. `app/energy.js` (the Energy tab, in the popup and the full page) polls `GET_METRICS` every 5s and shows `totalWatts` as is: the service worker's number, never its own estimate.
+4. The same tab requests `GET_HISTORY` and `GET_DAILY` for the chart, today's totals, the donut and the top sites.
+
+**One page, two sizes.** `app/index.html` is both the toolbar popup (`?popup`) and the full page (`options_page`). It mirrors the desktop app: same element ids, same optimizer markup, same component styles.
+
+**In-page widget.** `content/widget.js` runs on every page and shows a button next to the focused text box (textarea, text input, rich editor). A click opens `widget/widget.html` in a frame inside a closed shadow root. The text box is read only after that click and a yes to a question the panel asks once (`ECO_WIDGET_QUESTION`; Chrome Web Store rule: consent inside the product before reading); text travels over a `chrome.runtime` port guarded by a one-time token, never `postMessage`. It skips password fields and fields the page marks as payment, one-time code or search. On by default (`ecoPromptWidget`), switch in Settings. `widget.html` and `logo.svg` must stay in `web_accessible_resources` without `use_dynamic_url`: with it, the frame is blocked on pages that send `Cross-Origin-Embedder-Policy`.
 
 **Storage writes are buffered.** `appendWatts` does NOT read-modify-write `chrome.storage.local`. The ring buffer lives in memory in the worker, mirrors to `chrome.storage.session` on every append (cheap, survives worker restarts), and is flushed to `chrome.storage.local` at most once per minute by the `ecoFlushHistory` alarm, plus once on `runtime.onSuspend`. On startup it hydrates from `session` if present, else `local`. This is what lets the service worker sleep between reports.
 
@@ -26,17 +30,22 @@ This is a Manifest V3 Chrome extension with no external dependencies or bundler.
 
 | File | Role |
 |---|---|
-| `background/service-worker.js` | Receives metrics, computes totals, owns storage writes, tab metadata cache, per-site disable list |
+| `background/service-worker.js` | Receives metrics, computes totals, owns storage writes, tab metadata cache |
 | `content/content-script.js` | Passive metric collection only — no energy math. Duty-cycled sampler; see "Sampling" below |
 | `lib/energy-estimator.js` | Frontend heuristic: DOM + mutations + network + media → watts (0.1–5 W range) |
 | `lib/ai-energy-database.js` | AI site detection patterns + `AIEnergyManager` class |
 | `lib/storage.js` | `appendWatts` / `readHistory` / `clearHistory` against `chrome.storage.local` |
-| `lib/optimizer-ui.js` | **Shared** optimizer UI mounted by BOTH popup and Settings page — input, metrics, output, Copy, backend event. One implementation, two mount points |
-| `lib/theme.css` | The look: Recursive font (bundled in `assets/fonts/`), every color and corner shape as an `--eco-*` token, wordmark, titles, trim bar. Loaded first by the popup and Settings page. `popup.css` / `options.css` only alias these tokens; never put a color in them |
-| `lib/optimizer-ui.css` | Styles for the shared optimizer; no hardcoded colors, only `--eco-*` vars |
-| `lib/analytics-tracker.js` | Anonymous counts, **opt-in only**: uploads nothing unless the user turned on "Share anonymous token counts" (Settings, About). Never set `ecoPromptShareCounts` from code; the old auto-enabled key is ignored and removed |
-| `popup/popup.js` | Reads `totalWatts` from SW; does NOT re-estimate. Mounts `optimizer-ui` lazily |
-| `options/options.js` | Reads history array, renders canvas bar chart, computes Current/Avg/Peak stats, mounts `optimizer-ui` lazily on the `#optimizer` tab |
+| `lib/consent.js` | The two questions asked once (energy estimates, sharing counts), the answers, and `ECO_SHARE_QUESTION`. Sending more, or more often, needs a higher number, which asks everyone again. `ecoPromptEnergy` must be `true` before anything about the user's pages is measured or kept (checked by the content script and the service worker; the Chrome Web Store requires it): never set it from code |
+| `lib/record-use.js` | Passes the numbers of an Optimize or widget Insert to the service worker. No text |
+| `lib/footprint.js` | Everyday comparisons; classic-script copy of `desktop/src/footprint.js` |
+| `lib/theme.js` | Light, dark or match the computer; marks the popup |
+| `lib/theme.css` | The look: Recursive font (bundled in `assets/fonts/`), every color and corner shape as an `--eco-*` token, wordmark, titles, trim bar. Loaded first by the app page and the widget. never put a color in `app.css` or `widget.css` |
+| `app/app.css` | Component styles. The first part is copied from `desktop/src/styles.css`: change both |
+| `lib/analytics-tracker.js` | Service worker only. Running total, and anonymous counts, **opt-in only**: Optimize on EcoPrompt's page and Insert in the widget, same prompt once per browser run, queue of 500 with retry. Never set `ecoPromptShareCounts` from code |
+| `app/main.js` | Tabs, optimizer, theme button, desktop-app banner, Settings |
+| `app/energy.js`, `app/chart.js` | Energy tab and its chart math |
+| `content/widget.js`, `widget/` | In-page widget: finds the text box, places the button, inserts / the panel |
+| `test/desktop-parity.js` | Fails when the optimizer, optimizer screen, widget panel, shared styles, colours or comparison wording differ from the desktop app |
 | `test/sampling-fidelity.js` | Proves the duty-cycled sampler tracks ground truth within ±10% across 5 page profiles |
 | `perf/BASELINE.md` | Performance measurement protocol + results table (browser numbers must be filled in by hand) |
 
@@ -72,7 +81,7 @@ changing any of these.
 
 ## Scope Constraints (from SKILL.md)
 
-Do not add: premium access, full analytics dashboard, OODA agent, pattern recognition, notifications, website integration, export/import, or advanced settings. MVP only.
+Do not add: premium access, full analytics dashboard, OODA agent, pattern recognition, notifications, export/import, or advanced settings. MVP only. The in-page widget was added at Ari's request on 2026-12-25.
 
 ## Look and logo
 

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>EcoPrompt widget</title>
+  <!-- The panel of the in-page widget: content/widget.js puts it in a frame next to the text
+       box. The panel markup is the desktop app's (desktop/src/widget.html) and must stay the
+       same (test/desktop-parity.js). -->
+  <link rel="stylesheet" href="../lib/theme.css" />
+  <link rel="stylesheet" href="../app/app.css" />
+  <link rel="stylesheet" href="widget.css" />
+  <script src="../lib/theme.js"></script>
+</head>
+<body class="w">
+  <section id="w-panel" class="panel" role="dialog" aria-label="EcoPrompt optimizer">
+    <header class="p-head">
+      <span class="p-title"><img class="eco-mark" src="../assets/logo.svg" alt="" /> <span class="eco-word">Eco<b>Prompt</b></span></span>
+      <span class="muted"><span id="w-tok">0</span> tokens</span>
+      <button id="w-close" class="x" type="button" aria-label="Close">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </header>
+
+    <button id="w-grab" class="ghost" type="button">Add the text from my text box &amp; optimize</button>
+    <textarea id="w-input" class="textarea w-ta" placeholder="Type or paste your prompt…" spellcheck="false"></textarea>
+    <button id="w-opt" class="btn" type="button">Optimize <kbd id="w-kbd">⌘↵</kbd></button>
+
+    <div id="w-result" class="result" hidden>
+      <div id="w-out" class="output w-out"></div>
+      <div class="eco-trim" id="w-trim" aria-hidden="true"></div>
+      <p class="saved-note" id="w-saved" hidden><b></b><span></span></p>
+      <div class="r-row">
+        <span id="w-stat" class="saved"></span>
+        <span class="r-actions">
+          <button id="w-copy" class="ghost" type="button">Copy</button>
+          <button id="w-insert" class="btn small" type="button">Insert</button>
+        </span>
+      </div>
+    </div>
+    <p id="w-msg" class="msg" role="status" aria-live="polite"></p>
+  </section>
+
+  <script src="../lib/prompt-rules-db.js"></script>
+  <script src="../lib/token-counter.js"></script>
+  <script src="../lib/prompt-optimizer.js"></script>
+  <script src="../lib/prompt-generator.js"></script>
+  <script src="../lib/footprint.js"></script>
+  <script src="../lib/record-use.js"></script>
+  <script src="../lib/consent.js"></script>
+  <script src="widget.js"></script>
+</body>
+</html>

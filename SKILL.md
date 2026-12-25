@@ -31,7 +31,6 @@ The goal is to create a clean, working system — not a complex, over-engineered
 - OODA agent system
 - Pattern recognition system
 - Notification system
-- Website integration
 - Export/import features
 - Advanced settings page
 
@@ -45,7 +44,8 @@ powertracker/
 │ ├── manifest.json
 │ ├── background/
 │ ├── content/
-│ ├── popup/
+│ ├── app/
+│ ├── widget/
 │ ├── lib/
 │ └── assets/
 ├── backend/
@@ -66,14 +66,15 @@ Each file has a clear role:
 - `background/service-worker.js` → background coordination (minimal logic only)
 - `content/content-script.js` → collect page-level events only
 
-### Popup UI
-- `popup/popup.html` → UI structure
-- `popup/popup.js` → user interactions and logic
-- `popup/popup.css` → styling
+### App page (popup and full page) and in-page widget
+- `app/index.html`, `app/app.css` → UI, same as the desktop app
+- `app/main.js` → optimizer and settings
+- `app/energy.js`, `app/chart.js` → Energy tab
+- `widget/`, `content/widget.js` → the button and mini optimizer next to a text box
 
 ### Core Logic
 - `lib/prompt-generator.js` → prompt optimization logic
-- `lib/api.js` → backend communication
+- `lib/analytics-tracker.js` → running total, and anonymous counts after opt-in
 - `lib/energy-estimator.js` → simple estimation logic (keep minimal)
 
 ---

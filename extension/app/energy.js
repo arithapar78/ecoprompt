@@ -1,22 +1,23 @@
-// options/options.js
-// Role: controller for the Settings page — tab navigation, view state, data
-// fetching, stats, and wiring the chart layer in chart.js to the DOM.
-//
-// All chart math and painting lives in chart.js (global `EcoChart`); this file
-// owns state, storage, events, and the HTML legend/tooltip.
+// app/energy.js
+// The Energy tab: live readout, today's totals, history chart, share per site. Layout and
+// words follow the desktop app (desktop/src/energy.js). Chart math and painting live in
+// chart.js (global `EcoChart`); this file owns state, data, events and the HTML around it.
+// The watts are the service worker's own numbers: never re-estimated here.
 
 const C = window.EcoChart;
 
 // ── View state ──────────────────────────────────────────────────────────────
 
-let isDark = true;
-let chartType = 'line';   // 'line' | 'bar' | 'pie'
-let chartRange = 'day';   // 'day'  | 'week'
+let chartType = 'bar';    // 'bar' | 'line'
+let chartRange = 'day';   // 'day' | 'week'
 
 // Log scale: null means "decide automatically from the data"; true/false is a
 // user override that sticks until the range or type changes.
 let logScale = null;
 let logUserSet = false;
+
+// Dev-only sample data, see buildMock().
+const MOCK = new URLSearchParams(location.search).get('mock');
 
 // Series hidden via legend clicks, keyed by site key.
 const hiddenSeries = new Set();
@@ -29,76 +30,10 @@ let currentHits = [];
 // paint over a Week chart that was requested after it.
 let renderToken = 0;
 
-// ── Theme ───────────────────────────────────────────────────────────────────
-
-function applyTheme(dark) {
-  isDark = dark;
-  document.body.classList.toggle('light', !dark);
-  // Moon and sun SVGs both live in the button; CSS shows one per theme.
-  document.getElementById('theme-toggle').title = dark ? 'Switch to light mode' : 'Switch to dark mode';
-}
-
-function toggleTheme() {
-  const next = !isDark;
-  applyTheme(next);
-  chrome.storage.local.set({ ecoPromptTheme: next ? 'dark' : 'light' });
-  loadAndRender();
-}
-
-document.getElementById('theme-toggle').addEventListener('click', toggleTheme);
-
-// ── Tab navigation ──────────────────────────────────────────────────────────
-
-// The optimizer is mounted lazily on first activation and then reused — never
-// re-mounted on a tab switch (that would clear the user's draft) and never at
-// page load (the Settings page usually opens on History).
-let optimizerUI = null;
-
-function mountOptimizerTab() {
-  if (optimizerUI) return;
-  const mount = document.getElementById('optimizer-mount');
-  if (mount && window.EcoPromptOptimizerUI) {
-    optimizerUI = window.EcoPromptOptimizerUI.mount(mount, { variant: 'page' });
-  }
-}
-
-function activateTab(target, { updateHash = true } = {}) {
-  const btn = document.querySelector(`.tab-btn[data-tab="${target}"]`);
-  const panel = document.getElementById('tab-' + target);
-  if (!btn || !panel) return;
-
-  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-  document.querySelectorAll('.tab-panel').forEach((p) => p.classList.add('hidden'));
-  btn.classList.add('active');
-  panel.classList.remove('hidden');
-
-  if (target === 'history') loadAndRender();
-  if (target === 'optimizer') mountOptimizerTab();
-
-  if (updateHash) location.hash = target;
-}
-
-document.querySelectorAll('.tab-btn').forEach((btn) => {
-  btn.addEventListener('click', () => activateTab(btn.dataset.tab));
-});
-
-// Deep linking: options.html#optimizer opens that tab directly. Also handles
-// the hash changing while the page is already open.
-function applyHash() {
-  const target = location.hash.replace(/^#/, '');
-  if (target && document.getElementById('tab-' + target)) {
-    activateTab(target, { updateHash: false });
-  }
-}
-
-window.addEventListener('hashchange', applyHash);
-applyHash();
-
 // ── Mock fixtures (dev only) ────────────────────────────────────────────────
 // Enabled only by an explicit ?mock=<scenario> on the options page URL, so it
 // can never affect a normal install.
 
-const MOCK = new URLSearchParams(location.search).get('mock');
 
 function buildMock(name) {
   const now = Date.now();
@@ -227,10 +162,8 @@ function setStats({ current, avg, peak, staleMs }) {
   if (current == null) {
     currentEl.textContent = '—';
     unitEl.textContent = staleMs != null ? 'stale' : unitEl.textContent;
-    unitEl.classList.toggle('stale', staleMs != null);
   } else {
     currentEl.textContent = current;
-    unitEl.classList.remove('stale');
   }
 
   document.getElementById('stat-avg').textContent  = avg  ?? '—';
@@ -304,15 +237,11 @@ const tooltipEl = document.getElementById('chart-tooltip');
 function showTooltip(hit, mx, my) {
   const parts = [`<span class="tt-site"><span class="tt-dot" style="background:${hit.color}"></span>${escapeHtml(hit.label)}</span>`];
 
-  if (hit.isPie) {
-    parts.push(`<span class="tt-val">${hit.value.toFixed(1)} Wh · ${(hit.share * 100).toFixed(1)}%</span>`);
-  } else {
-    parts.push(`<span class="tt-val">${formatTooltipValue(hit.value)} ${hit.unit}</span>`);
-    if (hit.ts) parts.push(`<span class="tt-ts">${hit.tsFormat(hit.ts)}</span>`);
-  }
+  parts.push(`<span class="tt-val">${formatTooltipValue(hit.value)} ${hit.unit}</span>`);
+  if (hit.ts) parts.push(`<span class="tt-ts">${hit.tsFormat(hit.ts)}</span>`);
 
   tooltipEl.innerHTML = parts.join('');
-  tooltipEl.classList.remove('hidden');
+  tooltipEl.hidden = false;
 
   // Keep the tooltip inside the wrapper.
   const wrap = document.getElementById('chart-wrap').getBoundingClientRect();
@@ -332,7 +261,7 @@ function formatTooltipValue(v) {
 }
 
 function hideTooltip() {
-  tooltipEl.classList.add('hidden');
+  tooltipEl.hidden = true;
 }
 
 function escapeHtml(s) {
@@ -375,31 +304,30 @@ function resolveLog(values) {
 }
 
 function setScaleBadge(active) {
-  document.getElementById('scale-badge').classList.toggle('hidden', !active);
+  document.getElementById('scale-badge').hidden = !active;
 }
 
 // ── Render ──────────────────────────────────────────────────────────────────
 
 function showEmpty(show) {
-  document.getElementById('empty-msg').classList.toggle('hidden', !show);
-  document.getElementById('chart-wrap').classList.toggle('hidden', show);
+  document.getElementById('empty-msg').hidden = !show;
+  document.getElementById('chart-wrap').hidden = show;
 }
 
 function setNote(text) {
   const el = document.getElementById('chart-note');
   el.textContent = text ?? '';
-  el.classList.toggle('hidden', !text);
+  el.hidden = !text;
 }
 
 async function loadAndRender() {
   const token = ++renderToken;
 
   setStatLabels(chartRange);
-  document.getElementById('log-toggle-wrap').classList.toggle('hidden', chartType === 'pie');
 
   const [history, daily] = await Promise.all([
-    chartRange === 'day' || chartType === 'pie' ? fetchHistory() : Promise.resolve([]),
-    chartRange === 'week' ? fetchDaily() : Promise.resolve({}),
+    chartRange === 'day' ? fetchHistory() : Promise.resolve([]),
+    fetchDaily(),
   ]);
 
   // A newer render started while we were awaiting — drop this one entirely
@@ -408,35 +336,32 @@ async function loadAndRender() {
 
   hideTooltip();
 
-  if (chartRange === 'day') renderDay(history, token);
-  else renderWeek(daily, history, token);
+  renderToday(daily);
+  if (chartRange === 'day') renderDay(history);
+  else renderWeek(daily);
+  renderShares(chartRange === 'day' ? C.whBySiteFromHistory(history) : C.whBySiteFromDaily(daily));
 }
 
-function renderDay(history, token) {
+function renderDay(history) {
   if (history.length === 0) {
     showEmpty(true);
     setStats({ current: null, avg: null, peak: null });
     renderLegend([]);
     setNote(null);
     setScaleBadge(false);
-    currentHits = C.drawEmptyGrid(canvasEl, isDark);
+    currentHits = C.drawEmptyGrid(canvasEl, EcoTheme.isDark());
     return;
   }
   showEmpty(false);
   setStats(dayStats(history));
 
   const keys = [...new Set(history.map((e) => C.siteKey(e.site)))];
-  const legend = keys.map((k) => ({ key: k, label: C.siteLabel(k), color: C.siteColor(k, isDark) }));
+  const legend = keys.map((k) => ({ key: k, label: C.siteLabel(k), color: C.siteColor(k, EcoTheme.isDark()) }));
 
   // AI backend energy is a per-model constant upstream, not a measurement.
   // Say so rather than letting a flat line read as observed behaviour.
   const hasAI = keys.some((k) => k !== '__unknown__' && C.siteLabel(k) !== k);
   setNote(hasAI ? 'Backend AI energy is modeled per query, not measured.' : null);
-
-  if (chartType === 'pie') {
-    renderPie(C.whBySiteFromHistory(history), legend, token);
-    return;
-  }
 
   if (chartType === 'bar') {
     const hours = C.hourlyWh(history);
@@ -456,11 +381,11 @@ function renderDay(history, token) {
     const useLog = resolveLog(columns.map((c) => [c.total]));
     setScaleBadge(useLog);
 
-    if (max <= 0) { currentHits = C.drawEmptyGrid(canvasEl, isDark); renderLegend(legend); return; }
+    if (max <= 0) { currentHits = C.drawEmptyGrid(canvasEl, EcoTheme.isDark()); renderLegend(legend); return; }
 
     currentHits = C.drawBars(canvasEl, {
       columns, max, unit: 'Wh', tsFormat: fmtHour,
-    }, { isDark, log: useLog });
+    }, { isDark: EcoTheme.isDark(), log: useLog });
     renderLegend(legend);
     document.getElementById('chart-range').textContent = 'Wh per hour (while browsing)';
     return;
@@ -490,15 +415,14 @@ function renderDay(history, token) {
     unit: 'W',
     stamps: [t0, t1],
     tsFormat: fmtClock,
-  }, { isDark, log: useLog });
+  }, { isDark: EcoTheme.isDark(), log: useLog });
 
   renderLegend(legend);
   document.getElementById('chart-range').textContent =
     `Watts · ${fmtClock(t0)}–${fmtClock(t1)}`;
-  void token;
 }
 
-function renderWeek(daily, history, token) {
+function renderWeek(daily) {
   const cols = C.dailyColumns(daily);
 
   if (cols.length === 0) {
@@ -507,21 +431,16 @@ function renderWeek(daily, history, token) {
     renderLegend([]);
     setNote(null);
     setScaleBadge(false);
-    currentHits = C.drawEmptyGrid(canvasEl, isDark);
+    currentHits = C.drawEmptyGrid(canvasEl, EcoTheme.isDark());
     return;
   }
   showEmpty(false);
   setStats(weekStats(cols));
 
   const keys = [...new Set(cols.flatMap((c) => [...c.bySite.keys()]))];
-  const legend = keys.map((k) => ({ key: k, label: C.siteLabel(k), color: C.siteColor(k, isDark) }));
+  const legend = keys.map((k) => ({ key: k, label: C.siteLabel(k), color: C.siteColor(k, EcoTheme.isDark()) }));
   const hasAI = keys.some((k) => k !== '__unknown__' && C.siteLabel(k) !== k);
   setNote(hasAI ? 'Backend AI energy is modeled per query, not measured.' : null);
-
-  if (chartType === 'pie') {
-    renderPie(C.whBySiteFromDaily(daily), legend, token);
-    return;
-  }
 
   if (chartType === 'bar') {
     const columns = cols.map((c) => {
@@ -539,11 +458,11 @@ function renderWeek(daily, history, token) {
     const useLog = resolveLog(columns.map((c) => [c.total]));
     setScaleBadge(useLog);
 
-    if (max <= 0) { currentHits = C.drawEmptyGrid(canvasEl, isDark); renderLegend(legend); return; }
+    if (max <= 0) { currentHits = C.drawEmptyGrid(canvasEl, EcoTheme.isDark()); renderLegend(legend); return; }
 
     currentHits = C.drawBars(canvasEl, {
       columns, max, unit: 'Wh', tsFormat: fmtDay,
-    }, { isDark, log: useLog });
+    }, { isDark: EcoTheme.isDark(), log: useLog });
     renderLegend(legend);
     document.getElementById('chart-range').textContent = 'Wh (while browsing) · per day';
     return;
@@ -587,31 +506,10 @@ function renderWeek(daily, history, token) {
     unit: 'Wh',
     stamps: cols.map((c) => c.ts),
     tsFormat: fmtDay,
-  }, { isDark, log: useLog });
+  }, { isDark: EcoTheme.isDark(), log: useLog });
 
   renderLegend(legend);
   document.getElementById('chart-range').textContent = 'Wh (while browsing) · per day';
-  void history;
-}
-
-function renderPie(whMap, legend, token) {
-  for (const k of hiddenSeries) whMap.delete(k);
-  const { slices, total } = C.pieSlices(whMap);
-
-  if (total <= 0) {
-    showEmpty(true);
-    renderLegend(legend);
-    currentHits = C.drawEmptyGrid(canvasEl, isDark);
-    return;
-  }
-  showEmpty(false);
-  setScaleBadge(false);
-
-  currentHits = C.drawPie(canvasEl, { slices, total }, { isDark });
-  renderLegend(legend);
-  document.getElementById('chart-range').textContent =
-    `Wh share by site · ${chartRange === 'day' ? 'recent buffer' : 'per day rollup'}`;
-  void token;
 }
 
 // ── Controls ────────────────────────────────────────────────────────────────
@@ -687,43 +585,173 @@ document.getElementById('log-toggle').addEventListener('change', (ev) => {
   loadAndRender();
 });
 
-document.getElementById('refresh-btn').addEventListener('click', () => loadAndRender());
-
 document.getElementById('clear-btn').addEventListener('click', async () => {
   await chrome.runtime.sendMessage({ type: 'CLEAR_HISTORY' });
   hiddenSeries.clear();
   await loadAndRender();
 });
 
-// ── About: version and the opt-in sharing switch ─────────────────────────────
+// ── Live readout ────────────────────────────────────────────────────────────
+// In the popup: the page behind it. On the full page: the last page measured, because the
+// page being looked at is this one.
 
-document.getElementById('about-version').textContent =
-  `Version ${chrome.runtime.getManifest().version}`;
+const $e = (id) => document.getElementById(id);
+const fmtW = (w) => (w < 10 ? w.toFixed(1) : Math.round(w).toString());
+const fmtWh = (v) => (v < 10 ? v.toFixed(2) : v.toFixed(1));
+const isAI = (key) => C.siteLabel(key) !== key && key !== '__unknown__';
 
-const shareToggle = document.getElementById('share-toggle');
-window.ecoGetShareConsent().then((on) => { shareToggle.checked = on; });
-shareToggle.addEventListener('change', () => window.ecoSetShareConsent(shareToggle.checked));
+async function readLive() {
+  if (!EcoPopup) {
+    const last = (await fetchHistory()).at(-1);
+    return last && Date.now() - last.ts <= STALE_AFTER_MS
+      ? { watts: last.watts, ai: null, where: C.siteLabel(C.siteKey(last.site)) } : null;
+  }
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id == null) return null;
+  const { totalWatts, ai } = await chrome.runtime.sendMessage({ type: 'GET_METRICS', tabId: tab.id });
+  return totalWatts == null ? null : { watts: totalWatts, ai, where: 'this page' };
+}
 
-// ── Resize ──────────────────────────────────────────────────────────────────
+async function refreshLive() {
+  const on = MOCK || (await ecoGetEnergyChoice()) === true;
+  $e('energy-banner').hidden = on;
+  const live = on ? await readLive() : null;
+
+  $e('e-watts').textContent = live ? fmtW(live.watts) : '—';
+  $e('h-watts').textContent = live ? fmtW(live.watts) : '—';
+  $e('h-chip').hidden = !live || !EcoPopup;
+  $e('e-compare').hidden = !live;
+  $e('e-ai').hidden = !live?.ai?.modelName;
+  $e('e-sub').textContent = !on ? 'Off'
+    : live ? `Measured on ${live.where} · estimate`
+      : EcoPopup ? 'Waiting for the first sample from this page…' : 'No page measured in the last minute.';
+  if (!live) return;
+
+  const ai = live.ai ?? {};
+  const like = EcoFootprint.powerComparison(Math.max(0, live.watts - (ai.aiWatts ?? 0)), ai.aiWaterLPerHr ?? 0);
+  $e('e-bulbs').textContent = EcoFootprint.powerComparison(live.watts).bulbs;
+  $e('e-water').textContent = like.water;
+  const co2 = (Math.max(0, live.watts - (ai.aiWatts ?? 0)) / 1000) * 386 + (ai.aiCo2GPerHr ?? 0);
+  $e('e-co2').textContent = `About ${Number(co2.toPrecision(2))} g of CO₂ an hour`;
+  if (ai.modelName) {
+    const b = document.createElement('b');
+    b.textContent = ai.modelName;
+    $e('e-ai').replaceChildren(b, ` servers: ${fmtW(ai.aiWatts)} W of this`);
+  }
+}
+
+// ── Today's totals and shares per site ──────────────────────────────────────
+
+function renderToday(daily) {
+  const d = new Date();
+  const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const today = daily[key] ?? { whTotal: 0, bySite: {} };
+  const ai = Object.entries(today.bySite).reduce((sum, [site, wh]) => sum + (isAI(site) ? wh : 0), 0);
+  $e('e-today').textContent = fmtWh(today.whTotal);
+  $e('e-ai-today').textContent = fmtWh(ai);
+  $e('e-other-today').textContent = fmtWh(Math.max(0, today.whTotal - ai));
+}
+
+const cssVar = (name) => getComputedStyle(document.body).getPropertyValue(name).trim();
+const sliceColor = (key) => (key === '__other__' ? cssVar('--eco-slate') : C.siteColor(key, EcoTheme.isDark()));
+
+/** Donut, legend and top sites, for the range the chart shows. */
+function renderShares(whMap) {
+  const { slices, total } = C.pieSlices(whMap);
+  drawDonut(slices, total);
+  const waiting = () => {
+    const li = document.createElement('li');
+    li.className = 'muted';
+    li.textContent = 'No data yet. Open some pages.';
+    return li;
+  };
+  if (!total) {
+    $e('e-legend').replaceChildren(waiting());
+    $e('e-sites').replaceChildren(waiting());
+    return;
+  }
+  $e('e-legend').replaceChildren(...slices.map((s) => {
+    const li = document.createElement('li');
+    const dot = document.createElement('i');
+    dot.style.background = sliceColor(s.key);
+    const name = Object.assign(document.createElement('span'), { className: 'name', textContent: s.label });
+    const pct = Object.assign(document.createElement('span'), { className: 'pct', textContent: `${Math.round(s.share * 100)}%` });
+    li.append(dot, name, pct);
+    return li;
+  }));
+
+  const top = [...whMap].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  $e('e-sites').replaceChildren(...top.map(([key, wh]) => {
+    const li = document.createElement('li');
+    li.className = 'app';
+    const row = Object.assign(document.createElement('div'), { className: 'row' });
+    const name = Object.assign(document.createElement('span'), { textContent: C.siteLabel(key) });
+    if (isAI(key)) name.append(Object.assign(document.createElement('span'), { className: 'tag', textContent: 'AI' }));
+    row.append(name, Object.assign(document.createElement('span'), { textContent: `${fmtWh(wh)} Wh` }));
+    const track = Object.assign(document.createElement('span'), { className: 'track' });
+    const bar = Object.assign(document.createElement('span'), { className: 'bar' });
+    bar.style.width = `${Math.max(2, (wh / top[0][1]) * 100)}%`;
+    track.append(bar);
+    li.append(row, track);
+    return li;
+  }));
+}
+
+function drawDonut(slices, total) {
+  const canvas = $e('e-donut');
+  const dpr = window.devicePixelRatio || 1;
+  const size = 160, mid = size / 2, r = 60;
+  canvas.width = size * dpr; canvas.height = size * dpr;
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  ctx.lineWidth = 16;
+  ctx.lineCap = 'round';
+  if (!total) {
+    ctx.strokeStyle = cssVar('--eco-border');
+    ctx.beginPath(); ctx.arc(mid, mid, r, 0, Math.PI * 2); ctx.stroke();
+    return;
+  }
+  const gap = slices.length > 1 ? 0.3 : 0; // the round ends need the room
+  let a0 = -Math.PI / 2;
+  for (const s of slices) {
+    const sweep = s.share * Math.PI * 2;
+    const from = a0 + gap / 2, to = Math.max(from + 0.01, a0 + sweep - gap / 2);
+    ctx.strokeStyle = sliceColor(s.key);
+    ctx.beginPath(); ctx.arc(mid, mid, r, from, to); ctx.stroke();
+    a0 += sweep;
+  }
+  ctx.fillStyle = cssVar('--eco-text-1');
+  ctx.textAlign = 'center';
+  ctx.font = '700 22px Recursive, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText(fmtWh(total), mid, mid + 4);
+  ctx.fillStyle = cssVar('--eco-text-3');
+  ctx.font = '11px Recursive, -apple-system, "Segoe UI", sans-serif';
+  ctx.fillText('Wh by site', mid, mid + 22);
+}
+
+// ── Wiring ──────────────────────────────────────────────────────────────────
+
+const energyShown = () => !document.getElementById('view-energy').hidden;
+const redraw = () => { if (energyShown()) loadAndRender(); };
 
 let resizeTimer = null;
-const ro = new ResizeObserver(() => {
+window.addEventListener('resize', () => {
   clearTimeout(resizeTimer);
-  resizeTimer = setTimeout(() => loadAndRender(), 150);
+  resizeTimer = setTimeout(redraw, 150);
 });
-ro.observe(document.getElementById('chart-wrap'));
+document.addEventListener('eco-theme', redraw);
+document.fonts.ready.then(redraw); // canvas text drawn before the font loads uses a fallback
 
-// ── Init ────────────────────────────────────────────────────────────────────
+$e('energy-banner-on').addEventListener('click', () => ecoSetEnergyChoice(true));
+chrome.storage.onChanged.addListener((changes) => { if (changes.ecoPromptEnergy) refreshLive(); });
 
 (async () => {
-  const stored = await chrome.storage.local.get([
-    'ecoPromptTheme', 'ecoPromptChartType', 'ecoPromptChartRange',
-  ]);
-  applyTheme(stored.ecoPromptTheme !== 'light');
-  if (['line', 'bar', 'pie'].includes(stored.ecoPromptChartType)) chartType = stored.ecoPromptChartType;
-  if (['day', 'week'].includes(stored.ecoPromptChartRange))       chartRange = stored.ecoPromptChartRange;
+  const s = await chrome.storage.local.get(['ecoPromptChartType', 'ecoPromptChartRange']);
+  if (['bar', 'line'].includes(s.ecoPromptChartType)) chartType = s.ecoPromptChartType;
+  if (['day', 'week'].includes(s.ecoPromptChartRange)) chartRange = s.ecoPromptChartRange;
   syncToggles();
-  loadAndRender();
-  // Canvas text drawn before the font arrives uses a fallback; draw it once more.
-  document.fonts.ready.then(() => loadAndRender());
+  redraw();
+  refreshLive();
+  // Only while the page can be seen; samples arrive every 30 s, 5 s keeps the popup fresh.
+  setInterval(() => { if (!document.hidden) refreshLive(); }, 5000);
 })();

@@ -8,7 +8,7 @@ Minimal Chrome extension MVP for prompt optimization and usage tracking.
 - User enters a prompt
 - Extension optimizes the prompt
 - Optimized prompt is displayed
-- Event is saved to the backend
+- Anonymous token counts are sent only if the user opted in
 
 ## Structure
 
@@ -17,8 +17,9 @@ extension/          Chrome extension (Manifest V3)
   manifest.json     Extension config
   background/       Service worker (background coordination)
   content/          Content script (page-level events)
-  popup/            Popup UI (HTML, JS, CSS)
-  lib/              Core logic (prompt generator, API, energy estimator)
+  app/              The popup and full page (same screens as the desktop app)
+  widget/           Mini optimizer that opens next to a text box
+  lib/              Core logic (prompt optimizer, energy estimator, opt-in counts)
 backend/            Backend service (database integration)
 docs/               Requirements, architecture, contract
 ```

@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EcoPrompt</title>
+  <!-- One page for both the toolbar popup (index.html?popup) and the full page. Its layout and
+       element ids follow desktop/src/index.html; the optimizer view must stay the same
+       (test/desktop-parity.js). -->
+  <link rel="stylesheet" href="../lib/theme.css" />
+  <link rel="stylesheet" href="app.css" />
+  <script src="../lib/theme.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <img class="eco-mark" src="../assets/logo.svg" alt="" />
+        <span class="brand-name eco-word">Eco<b>Prompt</b></span>
+      </div>
+
+      <nav class="tabs" role="tablist" aria-label="Sections">
+        <button class="tab" role="tab" id="tab-optimizer" aria-controls="view-optimizer" aria-selected="true" type="button">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9Z"/><path d="M19 15v4M17 17h4"/></svg>
+          <span>Optimizer</span>
+        </button>
+        <button class="tab" role="tab" id="tab-energy" aria-controls="view-energy" aria-selected="false" type="button" tabindex="-1">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7Z"/></svg>
+          <span>Energy</span>
+        </button>
+      </nav>
+
+      <div class="top-right">
+        <span class="chip" id="h-chip" title="Estimated power use of this page right now" hidden><i class="dot" aria-hidden="true"></i><b id="h-watts">—</b> W <span class="chip-note">est.</span></span>
+        <button class="tab icon-tab" id="expand-btn" type="button" aria-label="Open in a full page" title="Open in a full page">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7"/></svg>
+        </button>
+        <button class="tab icon-tab" id="theme-btn" type="button" aria-label="Switch to dark mode" title="Switch to dark mode">
+          <svg class="i-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7Z"/></svg>
+          <svg class="i-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/></svg>
+        </button>
+        <button class="tab icon-tab" role="tab" id="tab-settings" aria-controls="view-settings" aria-selected="false" aria-label="Settings" title="Settings" type="button" tabindex="-1">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="content">
+      <!-- ───────── Optimizer ───────── -->
+      <div id="view-optimizer" class="view" role="tabpanel" aria-labelledby="tab-optimizer">
+        <div class="page-head">
+          <h1 class="eco-title">Prompt optimizer</h1>
+          <p class="sub">Shorter prompts, less energy. Everything runs on your computer.</p>
+        </div>
+
+        <div class="banner" id="desktop-banner" hidden>
+          <div>
+            <b>EcoPrompt also comes as a desktop app.</b>
+            <span>The same optimizer, outside your browser too.</span>
+          </div>
+          <span class="r-actions"><button class="ghost" id="desktop-banner-no" type="button">Not now</button><a class="btn small" href="https://learntav.com/ai-tools/power-tracker/desktop/" target="_blank" rel="noopener">See the desktop app</a></span>
+        </div>
+
+        <div class="panes">
+          <section class="card">
+            <div class="card-head">
+              <label class="label" for="input">Your prompt</label>
+              <span class="muted"><span id="token-label">Tokens</span> <b id="live-tokens" aria-live="polite" aria-labelledby="token-label">0</b></span>
+            </div>
+            <textarea id="input" class="textarea" rows="10" placeholder="Paste or type your prompt…"></textarea>
+            <button id="optimize" class="btn" type="button">Optimize <kbd id="kbd">⌘↵</kbd></button>
+          </section>
+
+          <section class="card hidden" id="result" aria-live="polite">
+            <div class="card-head">
+              <span class="label">Optimized prompt</span>
+              <button id="copy" class="ghost" type="button">Copy</button>
+            </div>
+            <div id="output" class="output"></div>
+            <div class="eco-trim" id="trim" aria-hidden="true"></div>
+            <p class="saved-note" id="saved-note" hidden><b></b><span></span></p>
+
+            <div class="statgrid">
+              <div class="stat"><span class="muted">Original</span><b id="tok-before">—</b></div>
+              <div class="stat"><span class="muted">Optimized</span><b id="tok-after">—</b></div>
+              <div class="stat accent"><span class="muted">Tokens saved</span><b id="tok-saved">—</b></div>
+              <div class="stat accent"><span class="muted">Reduction</span><b id="reduction">—</b></div>
+              <div class="stat wide"><span class="muted">Words removed</span><b id="words-removed">—</b></div>
+            </div>
+
+            <span class="label">Estimated savings per query</span>
+            <ul class="datalist">
+              <li><span>Energy</span><span><span id="energy">—</span> <span class="unit" id="energy-unit">Wh</span></span></li>
+              <li><span>Water</span><span><span id="water">—</span> <span class="unit">mL</span></span></li>
+              <li><span>CO₂</span><span><span id="co2">—</span> <span class="unit">mg</span></span></li>
+            </ul>
+          </section>
+        </div>
+      </div>
+
+      <!-- ───────── Energy ───────── -->
+      <div id="view-energy" class="view" role="tabpanel" aria-labelledby="tab-energy" hidden>
+        <div class="page-head">
+          <h1 class="eco-title">Energy</h1>
+          <p class="sub" id="e-sub">Waiting for the first sample…</p>
+        </div>
+
+        <div class="banner" id="energy-banner" hidden>
+          <div>
+            <b>Energy estimates are off.</b>
+            <span>Nothing about the pages you use is measured or kept.</span>
+          </div>
+          <button class="btn small" id="energy-banner-on" type="button">Turn on</button>
+        </div>
+
+        <div class="tiles">
+          <div class="tile hero">
+            <span class="label" id="e-hero-label">Estimated power now</span>
+            <div class="big"><span id="e-watts">—</span><span class="unit"> W</span></div>
+            <span class="ai-line" id="e-ai" hidden></span>
+            <span class="compare" id="e-compare" hidden><span id="e-bulbs"></span><span id="e-water"></span><span id="e-co2"></span></span>
+          </div>
+          <div class="tile"><span class="label">Today</span><div class="mid"><span id="e-today">—</span><span class="unit"> Wh</span></div></div>
+          <div class="tile"><span class="label">AI sites today</span><div class="mid ai"><span id="e-ai-today">—</span><span class="unit"> Wh</span></div></div>
+          <div class="tile"><span class="label">Other sites today</span><div class="mid"><span id="e-other-today">—</span><span class="unit"> Wh</span></div></div>
+        </div>
+
+        <section class="card">
+          <div class="card-head">
+            <span class="label" id="chart-range">Last 24 hours</span>
+            <span class="tag" id="scale-badge" hidden>log scale</span>
+          </div>
+          <div class="chart-tools">
+            <div class="seg-group" role="tablist" aria-label="Time range">
+              <button class="seg-btn active" role="tab" aria-selected="true" aria-controls="chart" data-range="day" type="button" tabindex="0">Day</button>
+              <button class="seg-btn" role="tab" aria-selected="false" aria-controls="chart" data-range="week" type="button" tabindex="-1">Week</button>
+            </div>
+            <div class="seg-group" role="tablist" aria-label="Chart type">
+              <button class="seg-btn active" role="tab" aria-selected="true" aria-controls="chart" data-type="bar" type="button" tabindex="0">Bar</button>
+              <button class="seg-btn" role="tab" aria-selected="false" aria-controls="chart" data-type="line" type="button" tabindex="-1">Line</button>
+            </div>
+            <label class="log-toggle"><input type="checkbox" id="log-toggle" /> <span>Log scale</span></label>
+            <span class="spacer"></span>
+            <button id="clear-btn" class="ghost danger" type="button">Clear history</button>
+          </div>
+          <div class="chart-wrap" id="chart-wrap">
+            <canvas id="chart" role="img" aria-label="Chart of estimated energy use"></canvas>
+            <div id="chart-tooltip" class="chart-tooltip" role="status" aria-live="polite" hidden></div>
+          </div>
+          <div id="empty-msg" class="empty-msg" hidden>No data yet. Open some pages.</div>
+          <div id="chart-legend" class="chart-legend"></div>
+          <div class="statgrid stats-3">
+            <div class="stat"><span class="muted" id="stat-current-label">Current</span><b><span id="stat-current">—</span> <span class="unit" id="stat-current-unit">W</span></b></div>
+            <div class="stat"><span class="muted" id="stat-avg-label">Average</span><b><span id="stat-avg">—</span> <span class="unit" id="stat-avg-unit">W</span></b></div>
+            <div class="stat"><span class="muted" id="stat-peak-label">Peak</span><b><span id="stat-peak">—</span> <span class="unit" id="stat-peak-unit">W</span></b></div>
+          </div>
+          <p id="chart-note" class="muted note" hidden></p>
+        </section>
+
+        <div class="panes">
+          <section class="card">
+            <span class="label">Where the power went</span>
+            <div class="donut-row">
+              <canvas id="e-donut" width="160" height="160" role="img" aria-label="Donut chart of estimated energy by site"></canvas>
+              <ul class="legend" id="e-legend"></ul>
+            </div>
+          </section>
+          <section class="card">
+            <span class="label">Top sites</span>
+            <ul class="datalist" id="e-sites"></ul>
+          </section>
+        </div>
+
+        <details class="card" id="how">
+          <summary>How these estimates work</summary>
+          <div class="method">
+            <div><b>Your device <span class="tag">±30%</span></b>
+              <p class="muted">Page changes, network traffic and media are sampled in short bursts and reported every 30 seconds. The result is an estimate from 0.1 to 5 W.</p></div>
+            <div><b>AI servers <span class="tag">±50%</span></b>
+              <p class="muted">The number of questions is estimated at one every 3 minutes, up to 20. Each one uses a published figure for that model.</p></div>
+          </div>
+          <div class="table-wrap">
+            <table class="model-table">
+              <thead>
+                <tr>
+                  <th>Model</th>
+                  <th>Category</th>
+                  <th>Energy / query</th>
+                  <th>Source</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>GPT-4o</td>
+                  <td>large multimodal</td>
+                  <td>0.0042 Wh</td>
+                  <td>IEA (2024), OpenAI efficiency reports</td>
+                </tr>
+                <tr>
+                  <td>GPT-3.5 Turbo</td>
+                  <td>medium language</td>
+                  <td>0.0021 Wh</td>
+                  <td>Patterson et al. (2022)</td>
+                </tr>
+                <tr>
+                  <td>Claude 3 Sonnet</td>
+                  <td>large language</td>
+                  <td>0.0051 Wh</td>
+                  <td>Lottick et al. (2019) scaled to model size</td>
+                </tr>
+                <tr>
+                  <td>Claude 3 Haiku</td>
+                  <td>small language</td>
+                  <td>0.0015 Wh</td>
+                  <td>Anthropic efficiency documentation</td>
+                </tr>
+                <tr>
+                  <td>Gemini Pro</td>
+                  <td>large multimodal</td>
+                  <td>0.0033 Wh</td>
+                  <td>Google AI sustainability report (2023)</td>
+                </tr>
+                <tr>
+                  <td>Stable Diffusion</td>
+                  <td>image generation</td>
+                  <td>0.0067 Wh</td>
+                  <td>Luccioni et al. (2023) CodeCarbon</td>
+                </tr>
+                <tr>
+                  <td>Mistral 7B</td>
+                  <td>small language</td>
+                  <td>0.0018 Wh</td>
+                  <td>MLCommons inference benchmark (2024)</td>
+                </tr>
+                <tr>
+                  <td>Llama 2 70B</td>
+                  <td>large language</td>
+                  <td>0.0048 Wh</td>
+                  <td>Meta AI research (2023)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="muted">These figures cover the AI model only. They leave out cooling, networks and idle servers, so real use is typically 1.5 to 3 times higher.</p>
+        </details>
+        <p class="muted note">An estimate, not a power meter. Water is what it takes to make that electricity, at 1.8 liters per kWh, plus the AI provider&rsquo;s estimated water use.</p>
+      </div>
+
+      <!-- ───────── Settings ───────── -->
+      <div id="view-settings" class="view" role="tabpanel" aria-labelledby="tab-settings" hidden>
+        <div class="page-head">
+          <h1 class="eco-title">Settings</h1>
+          <p class="sub">Your prompts never leave your computer. The only thing that can be sent is anonymous token counts, and only if you turn it on below.</p>
+        </div>
+
+        <div class="settings-grid">
+          <section class="card">
+            <h2 class="card-title">Floating widget</h2>
+            <div class="setting">
+              <label class="check"><input id="widget-toggle" type="checkbox" /> <span>Show a small button next to the text box I am typing in</span></label>
+              <p class="muted">Click it to type or paste a prompt, optimize it, and insert it back into the text box. It reads that text box when you open it, when you click “Add the text from my text box”, and when you click Insert, on your computer only. It skips password fields and boxes the page marks as payment, one-time code or search. Your text is never saved or sent.</p>
+              <p class="perm" id="widget-status" role="status" aria-live="polite"></p>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2 class="card-title">Anonymous token counts</h2>
+            <div class="setting">
+              <label class="check"><input id="share-toggle" type="checkbox" /> <span>Share anonymous token-savings counts</span></label>
+              <p class="muted">Off until you choose. When on, each time you click <b>Optimize</b> here, or <b>Insert</b> in the floating widget, EcoPrompt sends how many tokens and characters before and after, the date and time, a random anonymous ID, the optimization level, whether you used this page or the widget, whether it was inserted or copied, and the extension version. Never your text and never the sites you visit. The same prompt counts once until you restart your browser. Copy, and Optimize in the widget, send nothing.</p>
+              <p class="perm" id="share-status" role="status" aria-live="polite"></p>
+              <p class="muted" id="share-totals"></p>
+              <div class="row">
+                <button id="share-reset" class="ghost" type="button">Reset anonymous ID</button>
+              </div>
+              <p class="muted">Your running total is kept on this computer whether or not you share.</p>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2 class="card-title">Energy <span class="tag">estimate</span></h2>
+            <div class="setting">
+              <label class="check"><input id="energy-toggle" type="checkbox" /> <span>Estimate energy on the pages I use</span></label>
+              <p class="muted">Looks at the address and title of the page you are on, and how large and busy it is. Keeps the site name, the time and the estimated watts on this computer: about 24 hours of samples and 30 days of daily totals. Never sent. Clear history on the Energy tab deletes them.</p>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2 class="card-title">Look</h2>
+            <div class="setting">
+              <label class="check"><input id="theme-auto" type="checkbox" /> <span>Match my computer&rsquo;s light or dark mode</span></label>
+              <p class="muted">The sun and moon button at the top right picks one yourself and turns this off.</p>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2 class="card-title">EcoPrompt on your computer</h2>
+            <div class="setting">
+              <p class="muted">The desktop app has the same optimizer and look, and works outside your browser too. It also estimates the power your whole computer uses, not just your web pages.</p>
+              <div class="row"><a class="btn small" href="https://learntav.com/ai-tools/power-tracker/desktop/" target="_blank" rel="noopener">See the desktop app</a></div>
+            </div>
+          </section>
+
+          <section class="card">
+            <h2 class="card-title">About</h2>
+            <div class="setting">
+              <p class="muted" id="about-version">Version</p>
+              <p class="muted"><a href="https://learntav.com/ai-tools/power-tracker/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Script order matters and there is no bundler. -->
+  <script src="../lib/prompt-rules-db.js"></script>
+  <script src="../lib/token-counter.js"></script>
+  <script src="../lib/prompt-optimizer.js"></script>
+  <script src="../lib/prompt-generator.js"></script>
+  <script src="../lib/footprint.js"></script>
+  <script src="../lib/record-use.js"></script>
+  <script src="../lib/consent.js"></script>
+  <script src="chart.js"></script>
+  <script src="energy.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
