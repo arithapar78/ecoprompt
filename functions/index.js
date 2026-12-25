@@ -1,7 +1,8 @@
 const { onRequest } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
 const { createTrackHandler } = require("./track");
-const { splitByPlatform, splitByAction, sliceForPlatform, emptySlice } = require("./stats");
+const { splitByPlatform, splitByAction, sliceForPlatform, emptySlice, savingsEstimate } = require("./stats");
+const { createPublicTotalsHandler } = require("./public-totals");
 const { PLATFORMS } = require("./validate");
 
 admin.initializeApp();
@@ -15,6 +16,17 @@ exports.trackOptimizationEvent = onRequest(
     invoker: "public"
   },
   createTrackHandler({ db, FieldValue: admin.firestore.FieldValue })
+);
+
+// Combined totals for learntav.com. No key: it returns nothing per user or per day.
+exports.getPublicTotals = onRequest(
+  {
+    cors: true,
+    region: "us-east1",
+    invoker: "public",
+    maxInstances: 2
+  },
+  createPublicTotalsHandler({ db })
 );
 
 // ---------------------------------------------------------------------------
@@ -159,13 +171,6 @@ exports.getAnalyticsStats = onRequest(
           ? parseFloat((reductionSum / reductionCount).toFixed(2))
           : 0;
 
-      const estimatedEnergyWhSaved = parseFloat(
-        (totalTokensSaved * 0.0003).toFixed(4)
-      );
-      const estimatedWaterMlSaved = parseFloat(
-        (totalTokensSaved * 0.05).toFixed(2)
-      );
-
       // Platform / action splits (unfiltered by platform, so the dashboard can
       // always show the full picture and the filter options).
       const byPlatformTotals = {};
@@ -278,8 +283,7 @@ exports.getAnalyticsStats = onRequest(
           totalTokensSaved,
           averageReductionPercent,
           totalCharactersSaved,
-          estimatedEnergyWhSaved,
-          estimatedWaterMlSaved
+          ...savingsEstimate(totalTokensSaved)
         },
         byPlatform: byPlatformTotals,
         byAction: byActionTotals,
