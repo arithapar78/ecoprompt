@@ -34,6 +34,14 @@ input.addEventListener('input', () => {
   debounceId = setTimeout(() => { $('live-tokens').textContent = countTokens(input.value); }, TOKEN_DEBOUNCE_MS);
 });
 
+// "Spelling fixed: recieve → receive". On screen only; never logged or sent.
+function showSpelling(original) {
+  const typos = window.EcoPromptOptimizer.findTypos(original);
+  const shown = typos.slice(0, 6).map(([from, to]) => `${from} → ${to}`).join(', ');
+  $('spelling').textContent = `Spelling fixed: ${shown}${typos.length > 6 ? `, and ${typos.length - 6} more` : ''}`;
+  $('spelling').hidden = !typos.length;
+}
+
 async function onOptimize() {
   const original = input.value.trim();
   if (!original) return;
@@ -54,6 +62,7 @@ async function onOptimize() {
     $('water').textContent = f.water;
     $('co2').textContent = f.co2;
     showSavings($('saved-note'), s);
+    showSpelling(original);
     $('result').classList.remove('hidden');
     // Counts only, and only sent if the user opted in (Rust decides).
     recordUse({ original, optimized, source: 'app', outcome: 'optimized' });

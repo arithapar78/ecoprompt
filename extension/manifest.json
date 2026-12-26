@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "EcoPrompt",
-  "version": "10.3.0",
+  "version": "10.3.1",
   "description": "Shorten AI prompts in your browser and see an estimate of the energy your pages use.",
 
   "permissions": [
