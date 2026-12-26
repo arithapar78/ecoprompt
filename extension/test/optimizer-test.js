@@ -329,6 +329,7 @@ const PAIRS = [
   // meaning that must not flip
   ['Please do not write any code, just explain the idea', "Don't write any code, explain idea"],
   ['I am a nurse, please explain insulin', 'Am nurse, explain insulin'],
+  ["Write a menu that doesn't include nuts", "Write menu that doesn't include nuts"],
   ['The food was not good', 'Food was not good'],
   ['Name the most important part', 'Name top part'],
   ['What is the area of the triangle?', 'What is area of triangle?'],
