@@ -934,7 +934,8 @@ const SWAP_PHRASES = `
   may need to | might need to | may have to | might have to > =may
   do i need to | do i have to | do you need to | do you have to | do we need to | do we have to | do they need to | do they have to > =must
   do not have to | don't have to | does not have to | doesn't have to | do not need to | don't need to | does not need to | doesn't need to | is not required to | are not required to > =needn't
-  is used for | are used for | is designed to | are designed to | is meant to | are meant to | is intended to | are intended to | serves to > =for
+  is designed to | are designed to | is meant to | are meant to | is intended to | are intended to | serves to > =to
+  is used for | are used for > =for
   is responsible for | are responsible for > =handles
   is composed of | is comprised of | consists of | is made up of | are made up of | is made of > =has
   is located in | is situated in | is found in | are located in > =in
@@ -962,7 +963,7 @@ const SWAP_PHRASES = `
   break down > =break down
   expand on | expand upon | elaborate on | elaborate upon | go into more detail about | go into detail about | go into more detail on > expand
   serve as | serves as | function as | functions as > =as
-  is a type of | is a kind of | is a sort of > =is a
+  is a type of | is a kind of | is a sort of >
   what is the best way to | what's the best way to | what is the easiest way to | what would be the best way to | what are the best ways to | how do i | how can i | how would i | how should i | how could i | how can we | how do we | how should we | how do i go about | how to go about > =how to
   what are some of the | what are some | what are the different | what are the various | what are the main | what are the > =list
   what are some ways to | what are ways to > =ways to
@@ -1049,7 +1050,7 @@ const SWAP_PHRASES = `
   the response should | the answer should | the output should | your response should | your answer should | your output should | your response must | your answer must | the output must > =output must
   the word count should be | the length should be | with a length of | with a word count of > =length:
   no longer than | not longer than | not exceeding | not to exceed > =max
-  a step by step guide to | a step by step guide on | a step by step guide for | a step-by-step guide to | a step-by-step guide on | a step-by-step guide for | step by step instructions for | step-by-step instructions for | step by step instructions on | step-by-step instructions on > =steps for
+  a step by step guide to | a step by step guide on | a step by step guide for | a step-by-step guide to | a step-by-step guide on | a step-by-step guide for | step by step instructions for | step-by-step instructions for | step by step instructions on | step-by-step instructions on > =steps
   do not include any | don't include any | do not include | don't include | do not add any | please do not include > =no
   do not use any | don't use any | do not make use of > =no
   without using any | without using | without the use of > =without
@@ -1067,8 +1068,9 @@ const SWAP_PHRASES = `
   as short as possible > =shortest
   as long as possible > =longest
   as simple as possible > =simplest
-  is considered to be | is considered | are considered to be | are considered | is regarded as | is known as | are known as > =is
-  can be used to | could be used to | can be used for | may be used to > =for
+  is considered to be | is considered | are considered to be | are considered | is regarded as | is known as | are known as >
+  can be used to | could be used to | may be used to > =to
+  can be used for > =for
   should be able to > =can
   there is no | there are no | there isn't any | there aren't any > =no
   there is a | there are a | there is an | there are some | there is | there are >

@@ -11,8 +11,8 @@
 //   5. applySwaps     — phrase table: shorter wording, symbols, or nothing
 //   6. compression    — structural patterns (from rules-db)
 //   7. applyMath      — "at least 5" → ≥5, "5 or more" → 5+, "three" → 3
-//   8. trimGrammar    — and → +, drop "for", "is", "that" where the sense survives
-//   9. deleteFillers  — delete filler words
+//   8. trimGrammar    — and → +, drop "for", and "that" where the sense survives
+//   9. deleteFillers  — delete filler words, then is/are/am
 //  10. cleanup, restore
 //
 // Loaded after: prompt-rules-db.js — the single source of truth for
@@ -491,14 +491,20 @@ function applyMath(text, segs) {
 
 // ── Small grammar words ────────────────────────────────────────────────────────
 
-// "for" stays after these: "look for", "not for", "used for", "for each", "for loop".
-const FOR_BEFORE = words('not never look looks looking search searching searched wait waits waiting waited ask asks asking asked vote votes voting pay pays paying paid stand stands account accounts allow allows used only except responsible known apply applying or and');
-// And before people: "riddle for children" is not "riddle children".
-const FOR_PEOPLE = /^(?:(?:§P\d+§|my|our|your|the|a|an|some|his|her|their|young|new|elderly|busy|older|small|high|middle|\w+-year-old) ){0,3}(?:children|kids?|child|toddlers?|teens?|teenagers?|adults?|beginners?|students?|teachers?|people|person|everyone|someone|anyone|him|her|them|you|mom|mum|mother|dad|father|wife|husband|partner|friends?|family|son|daughter|brother|sister|grandma|grandpa|boss|team|clients?|customers?|users?|employees|readers?|patients?|women|men|parents?|developers?|colleagues?|coworkers?)\b/i;
-const FOR_AFTER  = words('loop loops each every against free or sale rent instance now which whom');
-// "is" stays after these, because it carries the question or the sentence.
-const IS_BEFORE  = words('what who where when why how which whose there here this that these those if as than whether it he she not and or but something anything nothing everything all one');
+// "for" goes everywhere (Ari, 2026-12-26), except where it is half of a term or a "no":
+// "for loop", "used for", "not for", "for or against", "for sale".
+const FOR_BEFORE = words('not never except used');
+const FOR_AFTER  = words('loop loops or and against sale rent');
 const NOT_VERB_S = words('is this its his class process access less address business always');
+
+// is / are / am go everywhere, also in questions (Ari, 2026-12-26: robotic is fine):
+// "she is turning 7" → "she turning 7". Kept only where nothing follows ("explain what it is").
+// Runs last, because the passes before it use these words to see what a sentence says.
+function dropIs(text) {
+  const caps = isCaps(text);
+  return text.replace(/(^|[\s(\u201c])(is|are|am)(?=[ \t]+[^\s.,;:!?)])[ \t]+/gi, (m, lead, w, at) => (
+    !caps && /^[A-Z]/.test(w) && !startsSentence(text, at + lead.length) ? m : lead));
+}
 
 function trimGrammar(text) {
   // "that": which/that before a verb or pronoun. "that file" and "is that" stay.
@@ -515,11 +521,9 @@ function trimGrammar(text) {
   text = text.replace(/(^|[.!?]\s+|\n)however,? /gi, '$1But ');
   // "you will write" is an order: "write"
   text = text.replace(/\b(?:you will|you['’]ll) (?=([a-z]+))/gi, (m, v) => (ACTIONS.has(v.toLowerCase()) ? '' : m));
+  text = text.replace(/ as well(?! as\b)(?=[\s.,;:!?)]|$)/gi, '');
   // it is / they are, at the start of a clause
   text = text.replace(/(^|[.!?,;:]\s+|\n)(?:it is|it['’]s|they are|they['’]re) (?=[a-z§])/gi, '$1');
-  // is / are: "the server is slow" → "server slow". Never in a question.
-  text = text.replace(/[^.!?\n]+[.!?]*/g, (s) => (/\?\s*$/.test(s) ? s : s.replace(/\b([a-z]+) (?:is|are) (?!(?:an?|the|my|your|our|one|to|what|that|when|where|how)\b)(?=[a-z§])/gi,
-    (m, prev) => (IS_BEFORE.has(prev.toLowerCase()) || ACTIONS.has(prev.toLowerCase()) ? m : `${prev} `))));
   // should be / must be / will be stay except the padding "should"
   text = text.replace(/\b([a-z]+) should be (?=[a-z§])/gi, (m, prev) => (
     /^(?:what|who|where|when|why|how|which|i|it|and|or|but|there)$/i.test(prev) ? m : `${prev} `));
@@ -529,8 +533,8 @@ function trimGrammar(text) {
   text = text.replace(/\b([a-z]+) of (?=[a-z§])/gi, (m, head) => (HEADS.has(head.toLowerCase()) ? `${head} ` : m));
   // for
   text = text.replace(/ for (?:me|us)\b(?! to\b)/gi, '');
-  text = text.replace(/(^|[a-z§'’),]+ )for (?=([a-z§]+))/gi, (m, lead, next, at, all) => (
-    FOR_PEOPLE.test(all.slice(at + m.length, at + m.length + 60)) || FOR_BEFORE.has(lead.trim().toLowerCase()) || FOR_AFTER.has(next.toLowerCase()) ? m : lead));
+  text = text.replace(/(^|\n|\(|\S+ )for (?=([a-z§]+))/gi, (m, lead, next) => (
+    FOR_BEFORE.has(lead.trim().toLowerCase()) || FOR_AFTER.has(next.toLowerCase()) ? m : lead));
   // 6 days a week → 6 days/week
   text = text.replace(/((?:§P\d+§ ?[a-z]*|\b(?:once|twice|times|hours|days|minutes)\b)) (?:an?|per|each) (day|week|month|year|hour|minute|second|night|person)\b/gi, '$1/$2');
   // and → "+", or just the comma when there is one or when a new order starts
@@ -563,7 +567,7 @@ const QUALITY = words(`nice good great awesome amazing fantastic wonderful excel
   fully completely entirely clearly often yet too again ${MORE_REMOVAL_WORDS}`);
 const LINKING = words('is are was were be been being look looks looking feel feels sound sounds seem seems make makes made it them more most less least how as very so too become stay');
 const NEGATION = /(?:^|\s)(?:not|never|no|nothing|without|cannot|hardly|barely|\w+n['’]t|dont|doesnt|isnt|cant|wont)(?:\s+(?:a|an|the|very|really|too|so|that|be|been|all|just|quite|even|enough))*\s*$/i;
-const KEEP_PAIRS = /^(?:real (?:estate|time|world|life|data|number|numbers|user|users|name|person|people)|good (?:friday|will|faith)|key(?:s|words?| ?board)?-?(?:value|pair|pairs)|primary (?:key|keys|school|care|color|colors)|main (?:street|thread|menu|branch|function|character|characters)|major (?:league|key)|special (?:education|needs|characters?|forces)|critical (?:thinking|path)|professional (?:development|services)|creative (?:commons|writing)|well (?:known|done|being|water)|right (?:side|hand|angle|arm|leg|foot|eye|click|now|away|corner|third|half|wing|edge|column)|public key|well as)\b/i;
+const KEEP_PAIRS = /^(?:real (?:estate|time|world|life|data|number|numbers|user|users|name|person|people)|good (?:friday|will|faith)|key(?:s|words?| ?board)?-?(?:value|pair|pairs)|primary (?:key|keys|school|care|color|colors)|main (?:street|thread|menu|branch|function|character|characters)|major (?:league|key)|special (?:education|needs|characters?|forces)|critical (?:thinking|path)|professional (?:development|services)|creative (?:commons|writing)|well (?:known|done|being|water)|right (?:side|hand|angle|arm|leg|foot|eye|click|now|away|corner|third|half|wing|edge|column)|public key)\b/i;
 
 function keepsMeaning(text, at, w) {
   const lw = w.toLowerCase();
@@ -665,6 +669,7 @@ function optimizePrompt(text) {
   out = trimGrammar(out);                             // 8. and, for, is, that
   out = deleteFillers(out);                           // 9. filler words
   out = applySwaps(out, segs);                        //    phrases the passes above brought together
+  out = dropIs(out);                                  //    is, are, am
   out = cleanDebris(out);                             // 10. leftovers
   out = cleanupText(out);
   out = restore(out, segs);
