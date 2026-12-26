@@ -25,7 +25,7 @@ vm.createContext(sandbox);
 vm.runInContext(source, sandbox);
 
 const { REMOVAL_PHRASES, REMOVAL_WORDS, countTokens } = sandbox.__exports;
-const { optimizePrompt, protectSensitiveSegments } = sandbox.window.EcoPromptOptimizer;
+const { optimizePrompt, protectSensitiveSegments, findTypos } = sandbox.window.EcoPromptOptimizer;
 
 // ── Tiny assertion helpers ───────────────────────────────────────────────────
 
@@ -80,7 +80,7 @@ const CASES = [
     prose: true,
     mustContain: ['poem', 'ocean', 'rhymes'],
     // The negation must survive — caveman rule: never flip meaning.
-    mustContainRe: [/doesn'?t|does not/i],
+    mustContainRe: [/doesn'?t|does not|needn't/i],
   },
   {
     name: 'Fenced code block preserved byte-identical',
@@ -126,7 +126,7 @@ const CASES = [
     name: 'Negations must survive',
     input: 'Please write a summary that does not include any spoilers and never mentions the ending. Only use information from chapter one. Thank you!',
     prose: true,
-    mustContainRe: [/\bnot\b/i, /\bnever\b/i, /\bOnly\b/i],
+    mustContainRe: [/\bnot\b|n't\b/i, /\bnever\b/i, /\bOnly\b/i],
   },
   {
     name: 'Email address and file path preserved',
@@ -266,8 +266,8 @@ for (const [input, want] of [
   ['Summarize [the main points] first', 'Summarize [main points] first'],
   ['Run `the command` at https://example.com/the/page', 'Run `the command` at https://example.com/the/page'],
   ['Translate "the big idea" into Spanish', 'Translate "the big idea" into Spanish'],
-  ['Do not delete the tests except the old ones', 'Do not delete tests except old ones'],
-  ['Compare theme and other bathe options', 'Compare theme other bathe options'],
+  ['Do not delete the tests except the old ones', "Don't delete tests except old ones"],
+  ['Compare theme and other bathe options', 'Compare theme + other bathe options'],
 ]) {
   const got = optimizePrompt(input);
   check(got === want, `"the" removed: ${JSON.stringify(input.slice(0, 40))}`, `got: ${JSON.stringify(got)}`);
@@ -302,6 +302,98 @@ for (const [input, want] of [
 ]) {
   const got = optimizePrompt(input);
   check(got === want, `meaning kept: ${JSON.stringify(input.slice(0, 40))}`, `got: ${JSON.stringify(got)}`);
+}
+
+// ── Shorter wording, symbols, steps, spelling ────────────────────────────────
+
+const PAIRS = [
+  // symbols and numbers
+  ['The two plans are not the same thing', '2 plans ≠'],
+  ['A is not the same as B', 'A ≠ B'],
+  ['Cut it by 20% if not more', 'Cut by 20%+'],
+  ['Use at least 5 sources but no more than ten', 'Use ≥5 sources but ≤10'],
+  ['Pick a number between 5 and 10', 'Pick number 5-10'],
+  ['There will be approximately 15 kids', 'There will be ~15 kids'],
+  ['Run it twice a day', 'Run twice/day'],
+  ['Enable two-factor login', 'Enable two-factor login'],
+  // and, for, is
+  ['Compare cats and dogs', 'Compare cats + dogs'],
+  ['Summarize the text and list the risks', 'Summarize text, list risks'],
+  ['The server is slow', 'Server slow'],
+  ['What is the capital of France?', 'What is capital of France?'],
+  ['Write a slogan for the shop', 'Write slogan shop'],
+  ['Write a riddle for children', 'Write riddle for children'],
+  ['Write a for loop and look for the bug', 'Write for loop + find bug'],
+  ['The difference between x and y', 'Difference between x and y'],
+  // meaning that must not flip
+  ['Please do not write any code, just explain the idea', "Don't write any code, explain idea"],
+  ['I am a nurse, please explain insulin', 'Am nurse, explain insulin'],
+  ['The food was not good', 'Food was not good'],
+  ['Name the most important part', 'Name top part'],
+  ['What is the area of the triangle?', 'What is area of triangle?'],
+  ['Put it in the upper right corner', 'Put in upper right corner'],
+  ['Explain real estate prices', 'Explain real estate prices'],
+  ['The primary key is missing', 'Primary key missing'],
+  ['The pump starts but there is no pressure', 'Pump starts but no pressure'],
+  ['Loop over (i, j) in array A', 'Loop over (i, j) in array A'],
+  ['Which is better, tea or coffee?', 'Which is better, tea or coffee?'],
+  // steps
+  ['First, read the file. Then list the risks. Finally, suggest a fix.', '1. Read file\n2. List risks\n3. Suggest fix'],
+  ['I want you to first summarize the article, then translate it into Spanish', '1. Summarize article\n2. Translate into Spanish'],
+  ['Mix the flour, and then add the milk', '1. Mix flour\n2. Add milk'],
+  ['If the build fails, then retry it', 'If build fails, then retry'],
+  ['Give the first name, last name and city', 'Give first name, last name + city'],
+  // spelling
+  ['Explian teh diffrence for my freind', 'Explain difference for friend'],
+  ['Plese summarise this pargraph', 'Summarise this paragraph'],
+  ['Ask Seperate Smith about Jhon', 'Ask Seperate Smith about Jhon'],
+  ['Is it spelled recieve or receive?', 'Is spelled recieve or receive?'],
+  ['Rename `recieve_data` and recieve_data', 'Rename `recieve_data` and recieve_data'],
+  // code nobody fenced
+  ['Fix this:\nfor i in range(10):\n    print(i)\nIt is the wrong output', 'Fix this\nfor i in range(10):\n    print(i)\nwrong output'],
+];
+for (const [input, want] of PAIRS) {
+  const got = optimizePrompt(input);
+  check(got === want, `wording: ${JSON.stringify(input.slice(0, 50))}`, `got: ${JSON.stringify(got)}`);
+}
+check(JSON.stringify(findTypos('Recieve teh `teh` file')) === '[["Recieve","receive"],["teh","the"]]', 'findTypos lists what was fixed, outside code');
+
+// Every swap and every wrapper on its own: no crash, no stray placeholder, no lost negation.
+{
+  const { SWAP_PHRASES, WRAPPERS } = vm.runInContext('({ SWAP_PHRASES, WRAPPERS })', sandbox);
+  const NEG = /\b(?:not|no|never|none|nobody|without|unable|except|excluding|unless|lack|absence|exception|exceed\w*|is different|are different|differs?|leave out|leaving out|notwithstanding|opposed|rather|instead|lieu|alternative)\b|n't\b/i;
+  const KEEPS = /\b(?:not|no|never|none|nobody|without|except|unless|omit|only|because|although|max)\b|n't\b|≠|≤|≥/i;
+  let n = 0;
+  for (const line of SWAP_PHRASES.split('\n').filter((l) => l.includes(' >') && !/^\s*\/\//.test(l))) {
+    for (const from of line.slice(0, line.indexOf(' >')).split('|').map((x) => x.trim())) {
+      n++;
+      const got = optimizePrompt(`Zebras ${from} giraffes`);
+      check(/^Zebras.*giraffes$/s.test(got) && !/[§\u0000-\u0008]/.test(got), `swap leaves the rest alone: ${from}`, got);
+      if (NEG.test(from) && !/forget|or not$|would you rather|not too distant/.test(from)) check(KEEPS.test(got), `swap keeps the negation: ${from}`, got);
+    }
+  }
+  check(n > 1000, `swap table is loaded (${n})`);
+  for (const [a] of WRAPPERS) for (const w of a.split('|')) check(!NEG.test(w), `no negation in an ask-wrapper: ${w}`);
+}
+
+// The point of it all: everyday requests get at least a fifth shorter on average.
+{
+  const EVERYDAY = [
+    'Write a descriptive paragraph about a bustling marketplace, incorporating sensory details such as smells, sounds, and visual elements to create an immersive experience for the reader.',
+    'I need to write a cover letter for a marketing job and I am not sure where to start. Can you give me a simple structure and an example of the first paragraph?',
+    'My laptop is running very slowly and the fan is always on. What are some of the things I should check first, and how do I check them on Windows 11?',
+    'Explain the difference between a virus and a bacteria for a middle school science class, and include two examples of each.',
+    'Create a weekly meal plan for two adults and one child. We do not eat pork, and dinners should take less than 30 minutes to make.',
+    'Can you look at this paragraph and tell me if the argument makes sense? I think the second sentence is too long, but I do not want to lose the main point.',
+    'Write a Python function that takes a list of numbers and returns the three largest values without using the sort function.',
+    'I am planning a trip to Japan in April with my parents, who are in their seventies. Suggest a ten day route that does not involve too much walking.',
+    'Summarize the attached meeting notes, then list the action items with the name of the person who is responsible for each one.',
+    'Give me five ideas for a birthday present for a friend who likes gardening and has a small apartment. The budget is around $40.',
+  ];
+  const cut = EVERYDAY.map((p) => 1 - countTokens(optimizePrompt(p)) / countTokens(p));
+  const avg = cut.reduce((a, b) => a + b, 0) / cut.length;
+  console.log(`  everyday requests: ${(avg * 100).toFixed(1)}% shorter on average\n`);
+  check(avg >= 0.2, 'everyday requests are at least 20% shorter on average', cut.map((c) => c.toFixed(2)).join(' '));
 }
 
 // ── Counts: opt-in, numbers only, once per prompt, retried ───────────────────

@@ -1,18 +1,19 @@
 // lib/prompt-optimizer.js
 // EcoPrompt prompt optimizer — browser-safe, no external deps.
 //
-// One mode. Every phrase and filler word in the lists gets deleted.
-// Protected content (code, URLs, numbers, etc.) is never touched.
+// One mode. Protected content (code, URLs, numbers, quotes) is never touched.
 //
 // Pipeline:
-//   1. protect            — swap code/URLs/numbers/etc. to placeholders
-//   2. wipePreamble       — erase the full greeting + opener clause
-//   3. deletePhrases      — delete every matched verbose phrase
-//   4. deleteFillers      — delete every matched filler word/phrase
-//   5. deleteCompressionTargets — structural patterns (from rules-db)
-//   6. cleanDebris        — remove grammatical leftovers
-//   7. cleanupText        — fix spacing and punctuation
-//   8. restore            — swap placeholders back
+//   1. protect        — swap code/URLs/numbers/etc. to placeholders
+//   2. fixTypos       — correct misspelled everyday words
+//   3. wipePreamble   — erase the greeting and opener clause
+//   4. numberSteps    — "first …, then …, finally …" becomes 1. 2. 3.
+//   5. applySwaps     — phrase table: shorter wording, symbols, or nothing
+//   6. compression    — structural patterns (from rules-db)
+//   7. applyMath      — "at least 5" → ≥5, "5 or more" → 5+, "three" → 3
+//   8. trimGrammar    — and → +, drop "for", "is", "that" where the sense survives
+//   9. deleteFillers  — delete filler words
+//  10. cleanup, restore
 //
 // Loaded after: prompt-rules-db.js — the single source of truth for
 //               REMOVAL_PHRASES, REMOVAL_WORDS, COMPRESSION_RULES, GENERATOR_GUIDANCE.
@@ -41,6 +42,14 @@ const PROTECTION_PATTERNS = [
   () => /`[^`\n]+`/g,                                                               // inline code
   () => /https?:\/\/[^\s)>\]"',]+|ftp:\/\/[^\s)>\]"',]+/gi,                       // URLs
   () => /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/g,                     // email
+  () => /\$\$[\s\S]+?\$\$|\$[^$\n]*[\\^_{}=<>+][^$\n]*\$|\$[a-zA-Z]\$|\\\(.+?\\\)|\\\[[\s\S]+?\\\]/g, // LaTeX
+  () => /<\/?[A-Za-z][^<>\n]*>/g,                                                   // HTML tags
+  () => /(^|\s)(?:[a-zA-Z]\)|\([a-z]\))(?=\s)/g,                                   // a) b) c)
+  () => /(?<![\w§])[\w.]+(?:\([\w., ]*\))?(?: ?(?:\^|[*/=<>!+-]?=|[*/^]) ?[\w.(\\-][\w.)]*)+/g, // formulas, x = y, and/or
+  () => /(?<!§)\b\w+(?:\.\w+)*\([^()\n]{0,60}\)/g,                                 // calls: foo.bar(x)
+  () => /[@#$][A-Za-z_][\w-]*/g,                                                    // @names, #tags, $vars
+  // camelCase, snake_case, file.ext, word2
+  () => /(?<!§)\b(?:\w*[a-z0-9][A-Z]\w*|\w+_\w+|[a-z][\w-]*(?:\.[a-z][a-z0-9]*)+|[A-Za-z]+\d\w*)\b/g,
   () => /\b(?:GPT-?[0-9][\w.-]*|Claude[-\s]?[0-9][\w.-]*|Gemini[\w.-]*|Grok[\w.-]*|DeepSeek[\w.-]*|Llama[\w.-]*|Mistral[\w.-]*|PaLM[\w.-]*|Cohere[\w.-]*)\b/gi, // model names
   () => /\$\d[\d,.]*/g,                                                             // dollar amounts
   () => /\b\d[\d,.]*\s*(?:x\s*\d[\d,.]*|DPI|dpi|px|em|rem|vh|vw|pt|cm|mm|in|ft|m|km|kg|g|lb|oz|ml|L|kWh|Wh|W|kW|MW|GW|ms|s|min|hr|hrs|MHz|GHz|TB|GB|MB|KB|°[CF]|%)\b/gi, // numbers+units
@@ -70,8 +79,43 @@ function dropThe(segment) {
   }).replace(/\u0000([a-z])/g, (_, ch) => ch.toUpperCase());
 }
 
+// Code that nobody fenced. A line counts when its shape is code; an indented or closing
+// line counts when it touches one.
+const CODE_LINE = new RegExp('^\\s*(?:' + [
+  '(?:async )?def \\w+\\(.*', 'class \\w+(?:\\(.*\\))?[:{].*', 'for \\w+(?:, ?\\w+)* in .+:', '(?:if|elif|while) .*[=<>()\\[\\].].*:',
+  '(?:else|try|finally|except.*):', 'import [\\w.{*]+(?: as \\w+|,.*| from .*)?;?', 'from \\S+ import .*', '#\\s*(?:include|define|pragma)\\b.*',
+  '(?:const|let|var|int|float|double|char|bool|string|void|auto|long) [\\w*]+ ?[=;(\\[].*', '(?:export |public |private |static |async )*function\\b ?\\w*.*',
+  '(?:private|public|protected|final|static|using|package|namespace)\\b.*[;{]', '@\\w+(?:\\(.*\\))?', 'return\\b.*;', '(?:break|continue);', '.*[=(+-].*;', '.*(?:=>|[){;]) ?\\{', '\\{', '.*[\\w)] \\{', '[}\\])]+[;,)]*(?: else.*)?',
+  '[\\w.$]+(?:\\[[^\\]]*\\])* ?[-+*/:]?= ?\\S.*', '[\\w.]+\\(.*\\)[;,]?', '//.*', '/\\*.*', '\\*/', '</?\\w[^\\n]*>', '>>> .*', '\\$ \\w.*',
+  '(?:SELECT|INSERT INTO|UPDATE|DELETE FROM|CREATE TABLE|ALTER TABLE|FROM|(?:LEFT |INNER |RIGHT )?JOIN|WHERE|GROUP BY|ORDER BY)\\b.*',
+].join('|') + ')\\s*$');
+
+function protectCode(text, segs) {
+  const lines = text.split('\n');
+  const code = lines.map((l) => l.length < 2000 && CODE_LINE.test(l) && !/^\s*[-*•] /.test(l));
+  if (!code.includes(true)) return text;
+  const soft = (l) => /^(?:\s{2,}|\t)\S/.test(l) || /^\s*(?:#|--) ?\S/.test(l) || /[;,{}()[\]]\s*$/.test(l) && !/^\s*[A-Z][a-z]+ [a-z]+ /.test(l);
+  for (let i = 1; i < lines.length; i++) if (!code[i] && code[i - 1] && soft(lines[i])) code[i] = true;
+  for (let i = lines.length - 2; i >= 0; i--) if (!code[i] && code[i + 1] && soft(lines[i])) code[i] = true;
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (!code[i]) { out.push(lines[i]); continue; }
+    let j = i;
+    for (;;) {
+      let k = j + 1;
+      while (k < lines.length && !lines[k].trim()) k++;             // blank lines inside code
+      if (k < lines.length && code[k]) j = k; else break;
+    }
+    segs.push(lines.slice(i, j + 1).join('\n'));
+    out.push(PH_OPEN + (segs.length - 1) + PH_CLOSE);
+    i = j;
+  }
+  return out.join('\n');
+}
+
 function protect(text) {
   const segs = [];
+  text = protectCode(text, segs);
   for (const factory of PROTECTION_PATTERNS) {
     text = text.replace(factory(), (m, ...args) => {
       const hasGroup = args.length > 1 && typeof args[0] === 'string' && args[0].trim() === '';
@@ -101,15 +145,22 @@ function restoreSensitiveSegments(text, segments) {
 
 // ── Removal lists ──────────────────────────────────────────────────────────────
 // Single source of truth: prompt-rules-db.js. This file owns no word lists.
-// Every entry is deleted unconditionally; only protected segments survive.
 
 const PHRASES_TO_DELETE = REMOVAL_PHRASES;
-const FILLERS           = REMOVAL_WORDS;
+const FILLERS           = [...REMOVAL_WORDS, ...MORE_REMOVAL_WORDS.trim().split(/\s+/)];
 
 
 // ── Preamble wipe ──────────────────────────────────────────────────────────────
 // Erases the full greeting sentence + opener clause in one shot, before any
 // word-by-word passes, so no debris ("that you could,") is left behind.
+
+const OPENER_WORDS = new Set((
+  "a able also am an and any anyone appreciate as at basically be been bit bother but can chance could do "
+  + "favor for from great has have help hey hi hello hope hoping i i'd i'm i’d i’m i've if in is it it'd it's just "
+  + 'kindly know like little looking love maybe me might mind my need nice of ok okay on or perhaps please '
+  + 'possible possibly question quick quickly really request so some someone something somebody sorry thank thanks '
+  + 'that the there think this to today trying u us want wanted was we were will with wonder wondering would you your'
+).split(' '));
 
 function wipePreamble(text) {
   // 1. Strip a leading greeting clause ("Hello there! ", "Hi, …").
@@ -121,6 +172,9 @@ function wipePreamble(text) {
     ''
   );
 
+  // Not when the opener holds more than politeness: "Please do not write code" must keep
+  // its "not", and "I am a nurse, please explain" its nurse.
+  //
   // 2. If the text still starts with an opener trigger, find the first real
   //    action verb and erase everything before it.
   const triggers = [
@@ -138,8 +192,7 @@ function wipePreamble(text) {
     // silently delete a URL / code block / number that protect() had set aside.
     if (m && m.index > 0) {
       const head = text.slice(0, m.index);
-      if (!/[.!?]/.test(head) && !PH_RE.test(head)) text = text.slice(m.index);
-      PH_RE.lastIndex = 0; // /g regex — reset shared lastIndex
+      if (/^[\w'’, ]*$/.test(head) && head.toLowerCase().match(/[\w'’]+/g).every((w) => OPENER_WORDS.has(w))) text = text.slice(m.index);
     }
   }
 
@@ -172,19 +225,326 @@ function cleanDebris(text) {
   return text;
 }
 
-// ── Delete phrases ─────────────────────────────────────────────────────────────
+// ── Shared word helpers ────────────────────────────────────────────────────────
 
-function deletePhrases(text) {
+const words = (s) => new Set(s.trim().split(/\s+/));
+const ACTIONS = words(ACTION_VERBS);
+const HEADS   = words(OF_HEADS);
+const NOUNS   = words(NOUN_TOO);
+const PLUS    = '\u0002'; // our own "+", so one the user typed is never touched; cleanupText makes it "+"
+const isCaps  = (s) => /[A-Z]{2}/.test(s) && !/[a-z]/.test(s.replace(PH_RE, ''));
+
+// True when position i is where a sentence, line or bullet starts, so a capital there says
+// nothing. A capital anywhere else marks a name, and names are left alone.
+const startsSentence = (text, i) => /(?:^|[.!?:"(\n]|(?:^|\n)[ \t]*(?:[-*+•>#]+|\d+[.)]))[ \t]*$/.test(text.slice(Math.max(0, i - 12), i));
+
+function matchCase(from, to, caps) {
+  if (caps) return to.toUpperCase();
+  return /^[A-Z]/.test(from) && /^[a-z]/.test(to) ? to[0].toUpperCase() + to.slice(1) : to;
+}
+
+// ── Spelling ───────────────────────────────────────────────────────────────────
+
+// The usual slips for one word. The first letter is almost never the wrong one.
+function typoSlips(word) {
+  const out = new Set();
+  for (let i = 1; i < word.length; i++) {
+    const a = word.slice(0, i), c = word[i], b = word.slice(i + 1);
+    if (b) out.add(a + b[0] + c + b.slice(1));                     // swapped: explian
+    out.add(a + b);                                                // missing: explin
+    out.add(a + c + c + b);                                        // doubled: expllain
+    if (word.length > 6 && 'aeiou'.includes(c)) {
+      for (const v of 'aeiou') out.add(a + v + b);                 // wrong vowel: seperate
+    }
+  }
+  out.delete(word);
+  return out;
+}
+
+let typoMap = null;
+function getTypoMap() {
+  if (typoMap) return typoMap;
+  typoMap = new Map();
+  const right = words(TYPO_WORDS), skip = words(TYPO_SKIP), twice = new Set();
+  for (const w of right) {
+    for (const slip of typoSlips(w)) {
+      if (slip.length < 4 || right.has(slip) || skip.has(slip)) continue;
+      if (typoMap.has(slip)) twice.add(slip);                      // could be two words: leave it
+      typoMap.set(slip, w);
+    }
+  }
+  for (const slip of twice) typoMap.delete(slip);
+  for (const pair of words(TYPO_PAIRS)) {
+    const [bad, good] = pair.split(':');
+    typoMap.set(bad, good.replace(/_/g, ' '));
+  }
+  return typoMap;
+}
+
+const TYPO_TOKEN = /(^|[^\w§/\\@#.'’-])([A-Za-z]{3,})(?![\w§/\\@'’-]|\.\w)/g;
+
+function fixTypos(text, found) {
+  if (/\b(?:mis)?spel(?:l|led|ling|t)\b|\btypos?\b/i.test(text)) return text; // a prompt about spelling
+  const map = getTypoMap(), caps = isCaps(text);
+  return text.replace(TYPO_TOKEN, (m, lead, w, at) => {
+    const to = map.get(w.toLowerCase());
+    if (!to) return m;
+    if (!caps && w !== w.toLowerCase() && !(startsSentence(text, at + lead.length) && /^[A-Z][a-z]+$/.test(w))) return m;
+    if (found) found.push([w, to]);
+    return lead + matchCase(w, to, caps);
+  });
+}
+
+// [["recieve", "receive"], …] for the UI. Looks only outside protected content.
+function findTypos(text) {
+  const found = [], seen = new Set();
+  if (text) fixTypos(protect(text).text, found);
+  return found.filter(([w]) => !seen.has(w.toLowerCase()) && seen.add(w.toLowerCase()));
+}
+
+// ── Steps ──────────────────────────────────────────────────────────────────────
+// "First read it, then list the risks. Finally, suggest a fix." → three numbered lines.
+// Only when the pieces are orders; "if it fails, then retry" is not a list of steps.
+
+const POLITE = "(?:please |also |kindly |just |you should |you must |you need to |you |can you |could you |i want you to |i need you to |i would like you to |i'd like you to )*";
+const STEP_FIRST = /^(?:first(?:ly| of all| off)?|to start(?: with)?|to begin(?: with)?|start by|begin by)$/i;
+const STEP_RE = new RegExp(
+  '(^|[.!?;:]\\s+|,\\s*(?:and\\s+|but\\s+)?|\\s+and\\s+|\\byou to\\s+)'
+  + '(first(?:ly| of all| off)?|to start(?: with)?|to begin(?: with)?|second(?:ly)?|third(?:ly)?|fourth(?:ly)?|fifth(?:ly)?'
+  + '|(?:and )?then|next|after that|after this|afterwards?|following that|once (?:that is|that\'s|that’s|you are|you\'re|you’re) done(?: with that)?|finally|lastly|last(?: of all| but not least)?)'
+  + '(,\\s*|\\s+)(?=' + POLITE + "([a-z§']+))", 'gi');
+
+const firstWord = (s) => {
+  const m = s.trim().match(new RegExp('^' + POLITE + "([a-z']+)", 'i'));
+  return m ? m[1].toLowerCase() : '';
+};
+
+function numberSteps(text) {
+  if (/^\s*(?:§P\d+§|\d+)[.)]\s/m.test(text)) return text; // already has a numbered list
+  return text.split('\n').map((line) => {
+    if (/^\s*(?:[-*+•#>|]|§P\d+§\s*$)/.test(line)) return line;
+    const marks = [];
+    for (const m of line.matchAll(STEP_RE)) {
+      const start = m.index + m[1].length, word = m[2].toLowerCase(), next = (m[4] || '').toLowerCase();
+      const from = marks.length ? marks[marks.length - 1].body : 0;
+      const said = line.slice(from, m.index);
+      const clause = said.slice(Math.max(said.lastIndexOf('. '), said.lastIndexOf('? '), said.lastIndexOf('! ')) + 1);
+      if (!ACTIONS.has(next)) continue;
+      const bare = !/,/.test(m[3]);
+      if (bare && /^(?:second|third|fourth|fifth|last)$/.test(word)) continue;           // "last name"
+      if (bare && /^(?:first|next)$/.test(word) && NOUNS.has(next) && !/^[.!?]|^$/.test(m[1])) continue;
+      if (/then$/.test(word) && /\b(?:if|when|whenever|once|unless|since|until|while|by|even)\b/i.test(clause)) continue;
+      marks.push({ at: m.index + (/^[.!?;:]/.test(m[1]) ? 1 : 0), body: start + m[2].length + m[3].length, first: STEP_FIRST.test(word) });
+    }
+    if (!marks.length) return line;
+
+    let intro = '', steps = [];
+    if (marks[0].first) {
+      intro = line.slice(0, marks[0].at).replace(/\byou to\s*$/i, '');
+      if (/\byou to\s*$/i.test(line.slice(0, marks[0].body - 1).replace(/\S+\s*$/, ''))) intro = intro.replace(/[^.!?]*$/, '');
+    } else {
+      // No "first": the sentence before the first marker is step 1, if it is an order too.
+      const before = line.slice(0, marks[0].at).replace(/[.;,\s]+$/, '');
+      const cut = Math.max(before.lastIndexOf('. '), before.lastIndexOf('? '), before.lastIndexOf('! '), before.lastIndexOf(': ')) + 1;
+      if (!ACTIONS.has(firstWord(before.slice(cut)))) return line;
+      intro = before.slice(0, cut);
+      steps.push(before.slice(cut));
+    }
+    marks.forEach((k, i) => steps.push(line.slice(k.body, i + 1 < marks.length ? marks[i + 1].at : undefined)));
+    if (steps.length < 2) return line;
+
+    // What follows the last step's sentence is not part of the step.
+    const last = steps[steps.length - 1], end = last.search(/[.!?](?=\s|$)/);
+    const rest = end >= 0 ? last.slice(end + 1).trim() : '';
+    if (end >= 0) steps[steps.length - 1] = last.slice(0, end);
+    const strip = new RegExp('^' + POLITE, 'i');
+    const list = steps.map((s, i) => `${i + 1}. ${s.trim().replace(strip, '').replace(/(?:[.,;]|,?\s+and)+$/i, '')}`);
+    return [intro.trim(), ...list, rest].filter(Boolean).join('\n');
+  }).join('\n');
+}
+
+// ── Phrase table ───────────────────────────────────────────────────────────────
+// Every phrase in one Map, looked up longest-first at each word. A lookup costs the same
+// with 500 entries or 50,000.
+
+const forms = {
+  s:   (w) => (/(?:s|x|z|ch|sh)$/.test(w) ? w + 'es' : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ies' : w + 's'),
+  ed:  (w) => (/e$/.test(w) ? w + 'd' : /[^aeiou]y$/.test(w) ? w.slice(0, -1) + 'ied' : w + 'ed'),
+  ing: (w) => (/[^e]e$/.test(w) ? w.slice(0, -1) + 'ing' : w + 'ing'),
+};
+
+let swapTable = null;
+function getSwapTable() {
+  if (swapTable) return swapTable;
+  const map = new Map();
+  for (const p of PHRASES_TO_DELETE) map.set(p.toLowerCase(), '');
+  for (const [openers, middles] of WRAPPERS) {
+    for (const o of openers.split('|')) for (const m of middles.split('|')) map.set(m ? `${o} ${m}` : o, '');
+  }
+  const put = (from, to) => { if (from !== to) map.set(from, to); };
+  for (const v of words(SWAP_VERBS)) {
+    const [a, b, past, ing] = v.split(':');
+    put(a, b); put(forms.s(a), b === 'have' ? 'has' : forms.s(b));
+    put(forms.ed(a), past || forms.ed(b)); put(forms.ing(a), ing || forms.ing(b));
+  }
+  for (const n of words(SWAP_NOUNS)) {
+    const [a, b] = n.split(':');
+    put(a, b); put(forms.s(a), forms.s(b));
+  }
+  for (const w of words(SWAP_WORDS)) { const [a, b] = w.split(':'); put(a, b); }
+  for (const line of SWAP_PHRASES.split('\n')) {
+    const cut = line.lastIndexOf(' >');
+    if (cut < 0 || /^\s*\/\//.test(line)) continue;
+    // "a | b > =≥": the last " >" may itself be the symbol, as in "> =>"
+    const at = line.indexOf(' > ') >= 0 ? line.indexOf(' > ') : cut;
+    const to = line.slice(at + 2).trim();
+    for (const from of line.slice(0, at).split('|')) map.set(from.trim(), to);
+  }
+  let longest = 1;
+  for (const k of map.keys()) longest = Math.max(longest, k.split(' ').length);
+  swapTable = { map, longest };
+  return swapTable;
+}
+
+function applySwaps(text, segs) {
   // A thank-you that is its own sentence goes as a whole. "a thank you note" stays.
   text = text.replace(/(^|[.!?,;]\s+|\n\s*)(?:many )?(?:thanks|thank you)(?: (?:so|very) much| a (?:lot|bunch|million)| again| in advance| for (?:your|the) (?:help|time|assistance))*\s*(?=[.!?,;\n]|$)/gi, '$1');
-  // Sort longest-first so longer matches win over sub-phrases
-  const sorted = [...PHRASES_TO_DELETE].sort((a, b) => b.length - a.length);
-  for (const phrase of sorted) {
-    const esc = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re  = new RegExp('(^|[\\s,;])' + esc + '(?=$|[\\s,.!?;:\\-])', 'gi');
-    text = text.replace(re, (_, lead) => lead);
+  text = text.replace(/(^|[.!?,;]\s+|\n\s*)(?:there is |there's )?no (?:rush|hurry|pressure|worries)(?: at all| though| or anything)?\s*(?=[.!?;\n]|$)/gi, '$1');
+  const { map, longest } = getSwapTable(), caps = isCaps(text);
+  for (let pass = 0; pass < 3; pass++) {
+    const toks = [...text.matchAll(/[A-Za-z][A-Za-z'’]*(?:-[A-Za-z'’]+)*/g)];
+    let out = '', pos = 0, changed = false;
+    for (let i = 0; i < toks.length; i++) {
+      const start = toks[i].index;
+      if (/[\w§/\\@#$'’-]/.test(text[start - 1] || ' ')) continue;
+      let key = '', hit = null;
+      for (let n = 0; n < longest && i + n < toks.length; n++) {
+        const t = toks[i + n];
+        if (n) {
+          const gap = text.slice(toks[i + n - 1].index + toks[i + n - 1][0].length, t.index);
+          if (!/^[ \t]+$/.test(gap)) break;
+          key += ' ';
+        }
+        key += t[0].toLowerCase().replace(/’/g, "'");
+        const end = t.index + t[0].length;
+        if (map.has(key) && !/^(?:[\w§/\\@'’-]|\.\w)/.test(text.slice(end, end + 2))) hit = { n, end, to: map.get(key), key };
+      }
+      if (!hit) continue;
+      const src = text.slice(start, hit.end);
+      // A capital in mid-sentence is a name ("Frequent Flyer", "Application Support").
+      if (!caps && /^[A-Z]/.test(src) && src !== 'I' && !/^I(?=['’ ])/.test(src) && !startsSentence(text, start)) continue;
+      if (!caps && hit.n && /[ -](?!I\b)[A-Z]/.test(src)) continue;
+      let to = hit.to;
+      if (to) {
+        const keep = to[0] === '=' && to.length > 1;
+        to = matchCase(src, keep ? to.slice(1) : to, caps);
+        if (keep) { segs.push(to); to = PH_OPEN + (segs.length - 1) + PH_CLOSE; }
+      }
+      out += text.slice(pos, start) + to;
+      pos = hit.end;
+      i += hit.n;
+      changed = true;
+    }
+    text = (out + text.slice(pos)).replace(/[ \t]{2,}/g, ' ');
+    if (!changed) break;
   }
   return text;
+}
+
+// ── Numbers and comparisons ────────────────────────────────────────────────────
+
+function applyMath(text, segs) {
+  const keep = (s) => { segs.push(s); return PH_OPEN + (segs.length - 1) + PH_CLOSE; };
+  const isNum = (i) => /^[$€£]?\d/.test(segs[+i] || '');
+  const N = '(§P(\\d+)§)';
+
+  // three → 3. Not inside "two-factor", not "twenty five" (left whole), not a name.
+  text = text.replace(/(^|[\s(])([a-z]+)(?=[\s).,;:!?]|$)/g, (m, lead, w, at) => {
+    const n = Object.prototype.hasOwnProperty.call(NUMBER_WORDS, w) && NUMBER_WORDS[w];
+    if (!n) return m;
+    const near = `${text.slice(Math.max(0, at - 12), at)} | ${text.slice(at + m.length, at + m.length + 14)}`;
+    if (/(?:hundred|thousand|million|point|(?:twen|thir|for|fif|six|seven|eigh|nine)ty)\s\|/.test(near)) return m;
+    if (/\| [\s-]*(?:hundred|thousand|million|billion|one|two|three|four|five|six|seven|eight|nine|half|thirds?|quarters?)\b/.test(near)) return m;
+    return lead + keep(String(n));
+  });
+
+  const rules = [
+    [`\\b(?:no|not) more than ${N}`, '≤'], [`\\bno greater than ${N}`, '≤'], [`\\bat (?:the )?most ${N}`, '≤'],
+    [`\\b(?:a )?max(?:imum)?(?: of)? ${N}`, '≤'], [`\\bup to ${N}`, '≤'],
+    [`\\b(?:no|not) (?:less|fewer) than ${N}`, '≥'], [`\\bat (?:the very )?least ${N}`, '≥'], [`\\b(?:a )?min(?:imum)?(?: of)? ${N}`, '≥'],
+    [`\\b(?:more|greater|higher|larger) than ${N}`, '>'], [`\\b(?:less|fewer|lower|smaller) than ${N}`, '<'],
+    [`\\b(?:approximately|approx|roughly|about|around|almost|nearly) ${N}`, '~'],
+  ];
+  for (const [re, sign] of rules) {
+    text = text.replace(new RegExp(re, 'gi'), (m, num, i) => (isNum(i) ? keep(sign + num) : m));
+  }
+  // 5 or more → 5+, and "20% if not more" → 20%+
+  text = text.replace(new RegExp(`${N}(%?),? (?:or more|or greater|or higher|or above|and up|and above|if not more|or over)\\b`, 'gi'),
+    (m, num, i, pct) => (isNum(i) ? keep(`${num}${pct}+`) : m));
+  text = text.replace(new RegExp(`${N} (?:or less|or fewer|or lower|or below)\\b`, 'gi'), (m, num, i) => (isNum(i) ? keep('≤' + num) : m));
+  // between 5 and 10 → 5-10
+  text = text.replace(new RegExp(`\\b(?:between|from) ${N} (and|to) ${N}`, 'gi'),
+    (m, a, i, _w, b, j) => (/^\d/.test(segs[+i]) && /^\d/.test(segs[+j]) ? keep(`${a}-${b}`) : m));
+  text = text.replace(new RegExp(`${N} (?:%|percent)(?=[\\s.,;:!?)]|$)`, 'gi'), (m, num, i) => (isNum(i) ? keep(num + '%') : m));
+  return text;
+}
+
+// ── Small grammar words ────────────────────────────────────────────────────────
+
+// "for" stays after these: "look for", "not for", "used for", "for each", "for loop".
+const FOR_BEFORE = words('not never look looks looking search searching searched wait waits waiting waited ask asks asking asked vote votes voting pay pays paying paid stand stands account accounts allow allows used only except responsible known apply applying or and');
+// And before people: "riddle for children" is not "riddle children".
+const FOR_PEOPLE = /^(?:(?:my|our|your|the|a|an|some|his|her|their|young|new|elderly|busy|older|small|high|middle|\w+-year-old) ){0,3}(?:children|kids?|child|toddlers?|teens?|teenagers?|adults?|beginners?|students?|teachers?|people|person|everyone|someone|anyone|him|her|them|you|mom|mum|mother|dad|father|wife|husband|partner|friends?|family|son|daughter|brother|sister|grandma|grandpa|boss|team|clients?|customers?|users?|employees|readers?|patients?|women|men|parents?|developers?|colleagues?|coworkers?)\b/i;
+const FOR_AFTER  = words('loop loops each every against free or sale rent instance now which whom');
+// "is" stays after these, because it carries the question or the sentence.
+const IS_BEFORE  = words('what who where when why how which whose there here this that these those if as than whether it he she not and or but something anything nothing everything all one');
+const NOT_VERB_S = words('is this its his class process access less address business always');
+
+function trimGrammar(text) {
+  // "that": which/that before a verb or pronoun. "that file" and "is that" stay.
+  text = text.replace(/\b([a-z]+) that (?=([a-z']+))/gi, (m, prev, next) => {
+    const p = prev.toLowerCase(), n = next.toLowerCase();
+    if (ACTIONS.has(p) || /^(?:is|are|was|were|be|than|like|with|to|of|in|on|at|for|about|after|before|by|from|as|and|or|but|not|if|so|only|all|do|does|did|because)$/.test(p)) return m;
+    const clause = /^(?:i|you|we|they|he|she|it|there|the|a|an|my|your|our|their|is|are|was|were|will|would|should|must|might|may|could|do|does|don't|doesn't|did|didn't|had)$/.test(n)
+      || (/[a-z]{3,}s$/.test(n) && !/(?:ss|us|ness)$/.test(n) && !NOT_VERB_S.has(n));
+    return clause ? `${prev} ` : m;
+  });
+  // who is / which are / that was, in the middle of a sentence
+  text = text.replace(/\b([a-z]+),? (?:which|that|who) (?:is|are|was|were) (?=[a-z§])/gi, (m, prev) => (
+    ACTIONS.has(prev.toLowerCase()) || /^(?:is|are|was|and|or|of|to|on|about|know|what)$/i.test(prev) ? m : `${prev} `));
+  text = text.replace(/(^|[.!?]\s+|\n)however,? /gi, '$1But ');
+  // "you will write" is an order: "write"
+  text = text.replace(/\b(?:you will|you['’]ll) (?=([a-z]+))/gi, (m, v) => (ACTIONS.has(v.toLowerCase()) ? '' : m));
+  // it is / they are, at the start of a clause
+  text = text.replace(/(^|[.!?,;:]\s+|\n)(?:it is|it['’]s|they are|they['’]re) (?=[a-z§])/gi, '$1');
+  // is / are: "the server is slow" → "server slow". Never in a question.
+  text = text.replace(/[^.!?\n]+[.!?]*/g, (s) => (/\?\s*$/.test(s) ? s : s.replace(/\b([a-z]+) (?:is|are) (?!(?:an?|the|my|your|our|one|to|what|that|when|where|how)\b)(?=[a-z§])/gi,
+    (m, prev) => (IS_BEFORE.has(prev.toLowerCase()) || ACTIONS.has(prev.toLowerCase()) ? m : `${prev} `))));
+  // should be / must be / will be stay except the padding "should"
+  text = text.replace(/\b([a-z]+) should be (?=[a-z§])/gi, (m, prev) => (
+    /^(?:what|who|where|when|why|how|which|i|it|and|or|but|there)$/i.test(prev) ? m : `${prev} `));
+  text = text.replace(/\b([a-z]+) should (?=(?:not|have|include|contain|use|cover|focus)\b)/gi, (m, prev) => (
+    /^(?:what|who|where|when|why|how|which|i|it|and|or|but)$/i.test(prev) ? m : `${prev} `));
+  // of: "history of Rome" → "history Rome"
+  text = text.replace(/\b([a-z]+) of (?=[a-z§])/gi, (m, head) => (HEADS.has(head.toLowerCase()) ? `${head} ` : m));
+  // for
+  text = text.replace(/ for (?:me|us)\b(?! to\b)/gi, '');
+  text = text.replace(/(^|[a-z§'’),]+ )for (?=([a-z§]+))/gi, (m, lead, next, at, all) => (
+    FOR_PEOPLE.test(all.slice(at + m.length, at + m.length + 60)) || FOR_BEFORE.has(lead.trim().toLowerCase()) || FOR_AFTER.has(next.toLowerCase()) ? m : lead));
+  // 6 days a week → 6 days/week
+  text = text.replace(/((?:§P\d+§ ?[a-z]*|\b(?:once|twice|times|hours|days|minutes)\b)) (?:an?|per|each) (day|week|month|year|hour|minute|second|night|person)\b/gi, '$1/$2');
+  // and → "+", or just the comma when there is one or when a new order starts
+  text = text.replace(/([,;:])\s+and (?=\S)/gi, '$1 ');
+  text = text.replace(/(^|[.!?]\s+|\n)and (?=\S)/gi, '$1');
+  text = text.replace(/(\S+) and (?=(\S+))/gi, (m, a, b, at) => {
+    const before = text.slice(Math.max(0, at - 60), at + a.length);
+    if (/\bbetween\b[^.!?,;]*$/i.test(before)) return m;                          // between A and B
+    if (/§$/.test(a) && /^§/.test(b)) return m;                                  // product of 5 and 3
+    if (/^[a-z]$/i.test(a.replace(/^\W+/, '')) || /^[a-z]\b(?!')/i.test(b) && b.replace(/\W/g, '').length === 1 && !/^(?:a|i)$/i.test(b)) return m; // x and y
+    if (/^[A-Z]/.test(a) && /^[A-Z]/.test(b) && !isCaps(text)) return m;         // Johnson and Johnson
+    return ACTIONS.has(b.toLowerCase().replace(/\W+$/, '')) ? `${a}, ` : `${a} ${PLUS} `;
+  });
+  return text.replace(/\bboth (?=[^.!?,;]* \u0002 )/gi, '');
 }
 
 // ── Delete filler words ────────────────────────────────────────────────────────
@@ -194,29 +554,60 @@ function deletePhrases(text) {
 const CONTRACTIBLE = new Set(['i', 'it', 'we', 'they', 'you', 'that', 'there', 'he', 'she', 'who', 'what']);
 const CONTRACTION_SUFFIX = "(?:'|’)(?:s|re|ll|d|m|ve|t)";
 
-function deleteFillers(text) {
-  const sorted = [...FILLERS].sort((a, b) => b.length - a.length);
-  const multi  = sorted.filter(f => f.includes(' '));
-  const single = sorted.filter(f => !f.includes(' '));
+// Words that say something on their own in the wrong company.
+const QUALITY = words(`nice good great awesome amazing fantastic wonderful excellent brilliant lovely beautiful
+  perfect ideal superb outstanding stellar terrific detailed comprehensive thorough extensive elaborate in-depth robust
+  holistic seamless cutting-edge educational engaging compelling captivating delightful meaningful impactful insightful
+  valuable useful helpful effective efficient powerful innovative professional polished refined creative unique special
+  important crucial vital critical key main primary major significant crazy real right well
+  fully completely entirely clearly often yet too again ${MORE_REMOVAL_WORDS}`);
+const LINKING = words('is are was were be been being look looks looking feel feels sound sounds seem seems make makes made it them more most less least how as very so too become stay');
+const NEGATION = /(?:^|\s)(?:not|never|no|nothing|without|cannot|hardly|barely|\w+n['’]t|dont|doesnt|isnt|cant|wont)(?:\s+(?:a|an|the|very|really|too|so|that|be|been|all|just|quite|even|enough))*\s*$/i;
+const KEEP_PAIRS = /^(?:real (?:estate|time|world|life|data|number|numbers|user|users|name|person|people)|good (?:friday|will|faith)|key(?:s|words?| ?board)?-?(?:value|pair|pairs)|primary (?:key|keys|school|care|color|colors)|main (?:street|thread|menu|branch|function|character|characters)|major (?:league|key)|special (?:education|needs|characters?|forces)|critical (?:thinking|path)|professional (?:development|services)|creative (?:commons|writing)|well (?:known|done|being|water)|right (?:side|hand|angle|arm|leg|foot|eye|click|now|away|corner|third|half|wing|edge|column)|public key|well as)\b/i;
 
-  for (const phrase of multi) {
-    const esc = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const re  = new RegExp('(^|[\\s])' + esc + '(?=$|[\\s,.!?;:])', 'gi');
-    text = text.replace(re, (_, lead) => lead || ' ');
+function keepsMeaning(text, at, w) {
+  const lw = w.toLowerCase();
+  // "about it", "do it": the sentence breaks off without the pronoun.
+  if (/^(?:it|them|me|us)$/.test(lw)) {
+    return /\b(?:about|from|with|of|on|in|by|into|at|under|over|after|before|do|does|did|doing|like|than|between)\s+$/i.test(text.slice(Math.max(0, at - 10), at));
   }
+  const before = text.slice(Math.max(0, at - 40), at), after = text.slice(at + w.length, at + w.length + 24);
+  if (/^[A-Z]/.test(w) && /[a-z]/.test(w) && !/^(?:I|The|A|An|And|My|Your|Our|Their)$/.test(w) && !startsSentence(text, at)) return true; // a name
+  // "i" and "A" as variable names: (i, j), array A, option A.
+  if (w === 'i') return !/^(?:['’]|\s+(?:am|m|ve|have|had|want|wanna|need|would|will|can|could|should|must|may|might|do|don|did|didn|was|think|thought|like|love|know|feel|got|get|just|also|really|only|never|always|already|still|see|use|used|work|try|tried|hope|guess|mean|believe|find|found|make|made|say|said|tell|ask|asked|wish|go|went|write|run|wrote|read|look|live|give|gave|take|took|wonder|understand|then|first|now|plan|keep|buy|own|study|teach|learn|play|start|started|created|built|don['’]?t|can['’]?t|won['’]?t|cannot)\b)/i.test(after);
+  if (w === 'A') return !/^\s+[a-z]/i.test(after) || (!startsSentence(text, at) && !isCaps(text));
+  if (w === 'I') return /^\s*[,)\]=+*/|]/.test(after);
+  if (lw === 'a') return !/^\s+[\w§"'“‘(*-]/.test(after);
+  if (!QUALITY.has(lw)) return false;
+  if (lw === 'ideal' && (/\b(?:principal|prime|maximal|an|the|proper)\s*$/i.test(before) || /^\s+(?:domain|gas|weight|point)/i.test(after))) return true;
+  if (KEEP_PAIRS.test(w + after)) return true;
+  if (NEGATION.test(before)) return true;
+  if (lw === 'key' && /\b(?:primary|public|private|foreign|api|ssh|secret|access|encryption|license|composite|enter|escape|shift|arrow|a|the|any|this|that)\s*$/i.test(before) && !/^\s+[a-z]+s\b/i.test(after)) return true;
+  if (lw === 'right') return !(/,\s*$/.test(before) && /^\s*\?/.test(after)) && !(startsSentence(text, at) && /^,/.test(after));
+  if (/^\s+(?:is|are|was|were|of|should|must|will|can)\b/i.test(after)) return true; // a noun here: "the key is"
+  if (lw === 'too') return /^\s+[a-z]/i.test(after);
+  if (lw === 'again') return false;
+  const prev = (before.match(/([\w'’]+)\s*$/) || [])[1];
+  if (/^(?:more|most|less|least|how)$/i.test(prev || '')) return true;
+  // "make it good", "is it useful?": the word is the point of the sentence
+  return LINKING.has((prev || '').toLowerCase()) && !/^\s+[a-z§]/i.test(after.replace(/^\s+(?:and|or|but|for|to|than|in|on|at|as|when|if|because)\b/i, '.'));
+}
 
-  if (single.length) {
-    const parts = single.map(f => {
+let fillerRe = null;
+function deleteFillers(text) {
+  if (!fillerRe) {
+    const parts = [...new Set(FILLERS)].sort((a, b) => b.length - a.length).map((f) => {
       const esc = f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       // Contractible pronouns consume their contraction suffix so no "'s" is orphaned.
-      return CONTRACTIBLE.has(f)
-        ? '\\b' + esc + '(?:' + CONTRACTION_SUFFIX + ')?\\b'
-        : '\\b' + esc + '\\b';
+      return CONTRACTIBLE.has(f) ? `${esc}(?:${CONTRACTION_SUFFIX})?` : esc;
     });
-    text = text.replace(new RegExp(parts.join('|'), 'gi'), ' ');
+    fillerRe = new RegExp(`(?<![\\w§/\\\\-])(?:${parts.join('|')})(?![\\w§/\\\\]|-\\w|['’][a-z])`, 'gi');
   }
-
-  return text;
+  // "robust, simple" → "simple": an adjective that goes takes its comma along.
+  return text.replace(fillerRe, (w, at, all) => {
+    if (keepsMeaning(all, at, w)) return w;
+    return QUALITY.has(w.toLowerCase()) && !/ly$/i.test(w) && all[at + w.length] === ',' && /[a-z§]\s$/i.test(all.slice(0, at)) ? '\u0001' : ' ';
+  }).replace(/\u0001,/g, ' ');
 }
 
 // ── Apply structural compression rules (from prompt-rules-db.js) ──────────────
@@ -237,7 +628,9 @@ function cleanupText(text) {
   text = text.replace(/(^|\s)['’](?:s|t|re|ll|d|m|ve)\b/gi, '$1');
 
   // Punctuation debris left where words were deleted.
-  text = text.replace(/\s+([,.!?;:])/g, '$1');            // " ," → ","
+  text = text.replace(/\s+([,.!?;:])(?=\s|$|[,.!?;:)])/g, '$1'); // " ," → ",", not " .env"
+  text = text.replace(/[,;:]\s*\)/g, ')').replace(/\(\s*(?:[,;]\s*)?\)/g, '');
+  text = text.replace(/(^|[,;:.!?(]\s*|\n)\u0002 (?=\S)/g, '$1').replace(/ \u0002(?=\s*(?:[,.!?;:)]|$))/gm, '').replace(/\u0002/g, '+');
   text = text.replace(/([,.!?;:])(?!\.\.)([,.!?;:])+/g, '$1'); // ",." → ","
   text = text.replace(/([,;:])\s*$/gm, '');               // trailing comma on a line
   text = text.replace(/^\s*([-*+]|\d+[.)])\s*[,;:]+\s*/gm, '$1 '); // "- , foo" → "- foo"
@@ -250,7 +643,7 @@ function cleanupText(text) {
   text = text.replace(/\n{3,}/g, '\n\n');
 
   // Recapitalize sentence starts.
-  text = text.replace(/(^|[.!?]\s+|\n)([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
+  text = text.replace(/(^|[.!?]\s+|[.!?:]\n|\n\n|\n(?:[-*•]|\d+[.)]) )([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
   return text.trim();
 }
 
@@ -262,16 +655,21 @@ function optimizePrompt(text) {
   if (!text || text.length < minChars) return (text || '').trim();
 
   const { text: safe, segs } = protect(text);        // 1. protect
-  let out = wipePreamble(safe);                       // 2. wipe greeting + opener
-  out = deletePhrases(out);                           // 3. delete verbose phrases
-  out = applyCompressionRules(out);                   // 4. structural compression
-  out = deleteFillers(out);                           // 5. delete filler words
-  out = cleanDebris(out);                             // 6. remove leftover debris
-  out = cleanupText(out);                             // 7. fix spacing/punctuation
-  out = restore(out, segs);                           // 8. restore protected content
+  let out = fixTypos(safe);                           // 2. spelling
+  out = wipePreamble(out);                            // 3. greeting + opener
+  out = numberSteps(out);                             // 4. first/then/finally → 1. 2. 3.
+  out = applySwaps(out, segs);                        // 5. phrases: shorter, symbol, or gone
+  out = applyCompressionRules(out);                   // 6. structural compression
+  out = applyMath(out, segs);                         // 7. numbers and comparisons
+  out = trimGrammar(out);                             // 8. and, for, is, that
+  out = deleteFillers(out);                           // 9. filler words
+  out = applySwaps(out, segs);                        //    phrases the passes above brought together
+  out = cleanDebris(out);                             // 10. leftovers
+  out = cleanupText(out);
+  out = restore(out, segs);
+  if (/^\s*[A-Z]/.test(text) && /^[a-z]/.test(out) && !text.trim().startsWith(out.split(/\s/)[0])) out = out[0].toUpperCase() + out.slice(1);
 
-  // Words on the removal lists are deleted no matter what — there is no
-  // "too much was removed" revert. The only guard is never returning nothing.
+  // There is no "too much was removed" revert. The only guard is never returning nothing.
   if (!out.trim()) return text.trim();
   return out;
 }
@@ -319,6 +717,8 @@ window.EcoPromptOptimizer = {
   optimizePrompt,
   calculateSavings,
   getOptimizationStats,
+  findTypos,
+  typoSlips,
   protectSensitiveSegments,
   restoreSensitiveSegments,
 };
