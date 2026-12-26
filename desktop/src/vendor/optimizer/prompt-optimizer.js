@@ -505,7 +505,7 @@ function trimGrammar(text) {
   text = text.replace(/\b([a-z]+) that (?=([a-z']+))/gi, (m, prev, next) => {
     const p = prev.toLowerCase(), n = next.toLowerCase();
     if (ACTIONS.has(p) || /^(?:is|are|was|were|be|than|like|with|to|of|in|on|at|for|about|after|before|by|from|as|and|or|but|not|if|so|only|all|do|does|did|because)$/.test(p)) return m;
-    const clause = /^(?:i|you|we|they|he|she|it|there|the|a|an|my|your|our|their|is|are|was|were|will|would|should|must|might|may|could|do|does|don't|doesn't|did|didn't|had)$/.test(n)
+    const clause = /^(?:i|you|we|they|he|she|it|there|the|a|an|my|your|our|their|is|are|was|were|will|would|should|must|might|may|could|do|does|did|had)$/.test(n)
       || (/[a-z]{3,}s$/.test(n) && !/(?:ss|us|ness)$/.test(n) && !NOT_VERB_S.has(n));
     return clause ? `${prev} ` : m;
   });
