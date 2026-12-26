@@ -51,7 +51,7 @@ const PROTECTION_PATTERNS = [
   // camelCase, snake_case, file.ext, word2
   () => /(?<!§)\b(?:\w*[a-z0-9][A-Z]\w*|\w+_\w+|[a-z][\w-]*(?:\.[a-z][a-z0-9]*)+|[A-Za-z]+\d\w*)\b/g,
   () => /\b(?:GPT-?[0-9][\w.-]*|Claude[-\s]?[0-9][\w.-]*|Gemini[\w.-]*|Grok[\w.-]*|DeepSeek[\w.-]*|Llama[\w.-]*|Mistral[\w.-]*|PaLM[\w.-]*|Cohere[\w.-]*)\b/gi, // model names
-  () => /\$\d[\d,.]*/g,                                                             // dollar amounts
+  () => /\$\d(?:[\d,.]*\d)?/g,                                                        // dollar amounts
   () => /\b\d[\d,.]*\s*(?:x\s*\d[\d,.]*|DPI|dpi|px|em|rem|vh|vw|pt|cm|mm|in|ft|m|km|kg|g|lb|oz|ml|L|kWh|Wh|W|kW|MW|GW|ms|s|min|hr|hrs|MHz|GHz|TB|GB|MB|KB|°[CF]|%)\b/gi, // numbers+units
   () => /\b\d[\d,.]*\b/g,                                                           // bare numbers
   // Quoted strings: double quotes only. A single-quote pattern would treat the
@@ -494,7 +494,7 @@ function applyMath(text, segs) {
 // "for" stays after these: "look for", "not for", "used for", "for each", "for loop".
 const FOR_BEFORE = words('not never look looks looking search searching searched wait waits waiting waited ask asks asking asked vote votes voting pay pays paying paid stand stands account accounts allow allows used only except responsible known apply applying or and');
 // And before people: "riddle for children" is not "riddle children".
-const FOR_PEOPLE = /^(?:(?:my|our|your|the|a|an|some|his|her|their|young|new|elderly|busy|older|small|high|middle|\w+-year-old) ){0,3}(?:children|kids?|child|toddlers?|teens?|teenagers?|adults?|beginners?|students?|teachers?|people|person|everyone|someone|anyone|him|her|them|you|mom|mum|mother|dad|father|wife|husband|partner|friends?|family|son|daughter|brother|sister|grandma|grandpa|boss|team|clients?|customers?|users?|employees|readers?|patients?|women|men|parents?|developers?|colleagues?|coworkers?)\b/i;
+const FOR_PEOPLE = /^(?:(?:§P\d+§|my|our|your|the|a|an|some|his|her|their|young|new|elderly|busy|older|small|high|middle|\w+-year-old) ){0,3}(?:children|kids?|child|toddlers?|teens?|teenagers?|adults?|beginners?|students?|teachers?|people|person|everyone|someone|anyone|him|her|them|you|mom|mum|mother|dad|father|wife|husband|partner|friends?|family|son|daughter|brother|sister|grandma|grandpa|boss|team|clients?|customers?|users?|employees|readers?|patients?|women|men|parents?|developers?|colleagues?|coworkers?)\b/i;
 const FOR_AFTER  = words('loop loops each every against free or sale rent instance now which whom');
 // "is" stays after these, because it carries the question or the sentence.
 const IS_BEFORE  = words('what who where when why how which whose there here this that these those if as than whether it he she not and or but something anything nothing everything all one');
@@ -644,6 +644,7 @@ function cleanupText(text) {
 
   // Recapitalize sentence starts.
   text = text.replace(/(^|[.!?]\s+|[.!?:]\n|\n\n|\n(?:[-*•]|\d+[.)]) )([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase());
+  text = text.replace(/(\n\d+\. [^\n]*\n)([a-z])/g, (_, pre, ch) => pre + ch.toUpperCase()); // the text after a list of steps
   return text.trim();
 }
 

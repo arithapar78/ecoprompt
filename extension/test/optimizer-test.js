@@ -325,6 +325,7 @@ const PAIRS = [
   ['Write a riddle for children', 'Write riddle for children'],
   ['Write a for loop and look for the bug', 'Write for loop + find bug'],
   ['The difference between x and y', 'Difference between x and y'],
+  ['Plan games for 12 kids. Spend $20. Thanks so much!', 'Plan games for 12 kids. Spend $20.'],
   // meaning that must not flip
   ['Please do not write any code, just explain the idea', "Don't write any code, explain idea"],
   ['I am a nurse, please explain insulin', 'Am nurse, explain insulin'],
