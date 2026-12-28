@@ -12,7 +12,7 @@
 //   6. compression    — structural patterns (from rules-db)
 //   7. applyMath      — "at least 5" → ≥5, "5 or more" → 5+, "three" → 3
 //   8. trimGrammar    — and → +, drop "for", and "that" where the sense survives
-//   9. deleteFillers  — delete filler words, then is/are/am
+//   9. deleteFillers  — delete filler words, then is/are/am and "to"
 //  10. cleanup, restore
 //
 // Loaded after: prompt-rules-db.js — the single source of truth for
@@ -506,6 +506,27 @@ function dropIs(text) {
     !caps && /^[A-Z]/.test(w) && !startsSentence(text, at + lead.length) ? m : lead));
 }
 
+// "to" goes everywhere (Ari, 2026-12-28), like "for" and "is": "send an email to Ana" →
+// "send email Ana". Two cases keep what it meant without the word: a range ("5 to 10" →
+// "5-10") and a change from one thing into another ("English to French" → "English → French"),
+// because without it nobody can tell which way round it goes. Kept only where nothing follows
+// ("someone to talk to"). Runs last, for the same reason as dropIs.
+const TURN_VERBS = 'translat(?:e|es|ed|ing)|convert(?:s|ed|ing)?|chang(?:e|es|ed|ing)|switch(?:es|ed|ing)?|migrat(?:e|es|ed|ing)|renam(?:e|es|ed|ing)|port';
+function dropTo(text, segs) {
+  const caps = isCaps(text);
+  const word = '[^\\s.,;:!?]+';
+  text = text.replace(/\bnext to (?=\S)/gi, (m) => matchCase(m, 'beside ', caps));
+  text = text.replace(/§P(\d+)§ to §P(\d+)§/gi, (m, i, j) => {
+    if (!/^[$€£]?\d[\d.,]*$/.test(segs[+i]) || !/^[$€£]?\d[\d.,]*%?$/.test(segs[+j])) return m;
+    segs.push(`${segs[+i]}-${segs[+j]}`);
+    return PH_OPEN + (segs.length - 1) + PH_CLOSE;
+  });
+  text = text.replace(new RegExp(`\\b((?:(?:${TURN_VERBS})(?: ${word}){1,5}?)|from ${word}) to (?=(${word}))`, 'gi'), (m, before, next) => (
+    ACTIONS.has(next.toLowerCase()) ? m : `${before} → `));
+  return text.replace(/(^|[\s(\u201c])to(?=[ \t]+[^\s.,;:!?)])[ \t]+/gi, (m, lead, at) => (
+    !caps && /T/.test(m) && !startsSentence(text, at + lead.length) ? m : lead));
+}
+
 function trimGrammar(text) {
   // "that": which/that before a verb or pronoun. "that file" and "is that" stay.
   text = text.replace(/\b([a-z]+) that (?=([a-z']+))/gi, (m, prev, next) => {
@@ -670,6 +691,7 @@ function optimizePrompt(text) {
   out = deleteFillers(out);                           // 9. filler words
   out = applySwaps(out, segs);                        //    phrases the passes above brought together
   out = dropIs(out);                                  //    is, are, am
+  out = dropTo(out, segs);                            //    to
   out = cleanDebris(out);                             // 10. leftovers
   out = cleanupText(out);
   out = restore(out, segs);

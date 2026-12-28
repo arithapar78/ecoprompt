@@ -809,7 +809,7 @@ const SWAP_PHRASES = `
   the rest of the | the remainder of the > =rest of
   the fact that | because of the fact that | due to the fact that | owing to the fact that | in light of the fact that | in view of the fact that | on account of the fact that | given the fact that | given that | seeing as | seeing that | considering that | considering the fact that | based on the fact that | for the reason that | the reason is because | on the grounds that | by reason of the fact that | as a result of the fact that | inasmuch as > =because
   in spite of the fact that | despite the fact that | regardless of the fact that | notwithstanding the fact that | even though | in spite of that > =although
-  due to | owing to | on account of | because of the | as a result of | as a consequence of | thanks to | by virtue of | in light of | in view of | caused by > =due to
+  due to | owing to | on account of | because of the | as a result of | as a consequence of | thanks to | by virtue of | in light of | in view of | caused by > =due
   in spite of | regardless of > =despite
   in the event that | in the event of | if it is the case that | if it turns out that | in the case that | in case of | in the case of | in a situation where | in situations where | in the situation where | in cases where | in a case where | in circumstances where | under circumstances where | in the case where | on the condition that | on condition that | under the condition that | provided that | providing that | as long as | assuming that | assuming > =if
   until such time as | up until | up to the point where | up until the point > =until
@@ -934,7 +934,7 @@ const SWAP_PHRASES = `
   may need to | might need to | may have to | might have to > =may
   do i need to | do i have to | do you need to | do you have to | do we need to | do we have to | do they need to | do they have to > =must
   do not have to | don't have to | does not have to | doesn't have to | do not need to | don't need to | does not need to | doesn't need to | is not required to | are not required to > =needn't
-  is designed to | are designed to | is meant to | are meant to | is intended to | are intended to | serves to > =to
+  is designed to | are designed to | is meant to | are meant to | is intended to | are intended to | serves to > to
   is used for | are used for > =for
   is responsible for | are responsible for > =handles
   is composed of | is comprised of | consists of | is made up of | are made up of | is made of > =has
@@ -966,13 +966,13 @@ const SWAP_PHRASES = `
   is a type of | is a kind of | is a sort of >
   what is the best way to | what's the best way to | what is the easiest way to | what would be the best way to | what are the best ways to | how do i | how can i | how would i | how should i | how could i | how can we | how do we | how should we | how do i go about | how to go about > =how to
   what are some of the | what are some | what are the different | what are the various | what are the main | what are the > =list
-  what are some ways to | what are ways to > =ways to
+  what are some ways to | what are ways to > =ways
   what is the difference between | what's the difference between | what are the differences between | what are the main differences between | what are the key differences between > =difference between
   explain the difference between | explain the differences between | describe the difference between | describe the differences between | tell me the difference between | explain the main differences between | give me the difference between > =compare
   what is the meaning of | what's the meaning of | what is meant by | what do you mean by > =define
   what is the reason for | what are the reasons for | what's the reason for | what is the cause of > =why
   why is it that > =why
-  is there a way to | is there any way to | is there some way to > =how to
+  is there a way to | is there any way to | is there some way to > =how
   can you explain | could you explain | please explain how | can you describe how > explain
   in a professional tone | in a professional manner | using a professional tone | with a professional tone | in a professional way > =professional tone
   in a formal tone | in a formal manner | using a formal tone > =formal tone
@@ -1069,7 +1069,7 @@ const SWAP_PHRASES = `
   as long as possible > =longest
   as simple as possible > =simplest
   is considered to be | is considered | are considered to be | are considered | is regarded as | is known as | are known as >
-  can be used to | could be used to | may be used to > =to
+  can be used to | could be used to | may be used to > to
   can be used for > =for
   should be able to > =can
   there is no | there are no | there isn't any | there aren't any > =no
