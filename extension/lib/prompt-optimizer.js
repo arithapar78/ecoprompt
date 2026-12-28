@@ -484,7 +484,8 @@ function applyMath(text, segs) {
   text = text.replace(new RegExp(`${N} (?:or less|or fewer|or lower|or below)\\b`, 'gi'), (m, num, i) => (isNum(i) ? keep('≤' + num) : m));
   // between 5 and 10 → 5-10
   text = text.replace(new RegExp(`\\b(?:between|from) ${N} (and|to) ${N}`, 'gi'),
-    (m, a, i, _w, b, j) => (/^\d/.test(segs[+i]) && /^\d/.test(segs[+j]) ? keep(`${a}-${b}`) : m));
+    (m, a, i, w, b, j, at) => (/^\d/.test(segs[+i]) && /^\d/.test(segs[+j])
+      && !(/^from/i.test(m) && isChange(text, at, segs[+i], segs[+j])) ? keep(`${a}-${b}`) : m));
   text = text.replace(new RegExp(`${N} (?:%|percent)(?=[\\s.,;:!?)]|$)`, 'gi'), (m, num, i) => (isNum(i) ? keep(num + '%') : m));
   return text;
 }
@@ -506,9 +507,21 @@ function dropIs(text) {
     !caps && /^[A-Z]/.test(w) && !startsSentence(text, at + lead.length) ? m : lead));
 }
 
+// "from 50 to 30" is a change, not a range, after a verb such as "reduce" in the same
+// sentence, or when the second number is the smaller one.
+const LEVEL_VERBS = 'reduc(?:e|es|ed|ing)|cut(?:s|ting)?|lower(?:s|ed|ing)?|decreas(?:e|es|ed|ing)|increas(?:e|es|ed|ing)|rais(?:e|es|ed|ing)|boost(?:s|ed|ing)?|bump(?:s|ed|ing)?|drop(?:s|ped|ping)?|shrink(?:s|ing)?|shrank|grow(?:s|n|ing)?|grew|rose|ris(?:e|es|ing|en)|fell|fall(?:s|ing|en)?|jump(?:s|ed|ing)?|scal(?:e|es|ed|ing)|resiz(?:e|es|ed|ing)|shorten(?:s|ed|ing)?|extend(?:s|ed|ing)?|upgrad(?:e|es|ed|ing)|downgrad(?:e|es|ed|ing)|updat(?:e|es|ed|ing)|adjust(?:s|ed|ing)?|improv(?:e|es|ed|ing)|go(?:es|ing|ne)?|went';
+const MOVE_VERBS = 'mov(?:e|es|ed|ing)|cop(?:y|ies|ied|ying)|transfer(?:s|red|ring)?|export(?:s|ed|ing)?|import(?:s|ed|ing)?|sync(?:s|ed|ing)?|map(?:s|ped|ping)?|driv(?:e|es|ing)|drove|fly|flies|flying|flew|flights?|travel(?:s|ed|ing)?|walk(?:s|ed|ing)?|trains?|directions|routes?';
+const sentenceBefore = (text, at) => text.slice(0, at).split(/[.;:!?\n]/).pop();
+const hasVerb = (text, at, verbs) => new RegExp(`\\b(?:${verbs})\\b`, 'i').test(sentenceBefore(text, at));
+function isChange(text, at, a, b) {
+  const num = (s) => parseFloat(s.replace(/[^\d.]/g, ''));
+  return num(b) < num(a) || hasVerb(text, at, `${LEVEL_VERBS}|${MOVE_VERBS}|${TURN_VERBS}`);
+}
+
 // "to" goes everywhere (Ari, 2026-12-28), like "for" and "is": "send an email to Ana" →
 // "send email Ana". Two cases keep what it meant without the word: a range ("5 to 10" →
 // "5-10") and a change from one thing into another ("English to French" → "English → French"),
+// "from folder A to folder B" → "from folder A → folder B", "increase to 20" → "increase → 20"),
 // because without it nobody can tell which way round it goes. Kept only where nothing follows
 // ("someone to talk to"). Runs last, for the same reason as dropIs.
 const TURN_VERBS = 'translat(?:e|es|ed|ing)|convert(?:s|ed|ing)?|chang(?:e|es|ed|ing)|switch(?:es|ed|ing)?|migrat(?:e|es|ed|ing)|renam(?:e|es|ed|ing)|port';
@@ -516,13 +529,21 @@ function dropTo(text, segs) {
   const caps = isCaps(text);
   const word = '[^\\s.,;:!?]+';
   text = text.replace(/\bnext to (?=\S)/gi, (m) => matchCase(m, 'beside ', caps));
-  text = text.replace(/§P(\d+)§ to §P(\d+)§/gi, (m, i, j) => {
+  text = text.replace(/§P(\d+)§ to §P(\d+)§/gi, (m, i, j, at) => {
+    if (/\bfrom $/i.test(text.slice(0, at)) && isChange(text, at, segs[+i], segs[+j])) return m;
     if (!/^[$€£]?\d[\d.,]*$/.test(segs[+i]) || !/^[$€£]?\d[\d.,]*%?$/.test(segs[+j])) return m;
     segs.push(`${segs[+i]}-${segs[+j]}`);
     return PH_OPEN + (segs.length - 1) + PH_CLOSE;
   });
   text = text.replace(new RegExp(`\\b((?:(?:${TURN_VERBS})(?: ${word}){1,5}?)|from ${word}) to (?=(${word}))`, 'gi'), (m, before, next) => (
     ACTIONS.has(next.toLowerCase()) ? m : `${before} → `));
+  // Longer names, only after a verb of moving or changing: "report from the sales team to
+  // the boss" could be anything, "move it from folder A to folder B" could not.
+  text = text.replace(new RegExp(`\\bfrom(?: ${word}){2,4}? to (?=(${word}))`, 'gi'), (m, next, at) => (
+    ACTIONS.has(next.toLowerCase()) || !hasVerb(text, at, `${MOVE_VERBS}|${LEVEL_VERBS}|${TURN_VERBS}`) ? m : m.replace(/ to $/i, ' → ')));
+  // "increase to 20" must not read as "increase by 20".
+  text = text.replace(new RegExp(`\\b((?:${LEVEL_VERBS})(?: ${word}){0,4}?) to (?=§P(\\d+)§)`, 'gi'), (m, before, i) => (
+    /^[$€£]?\d/.test(segs[+i]) ? `${before} → ` : m));
   return text.replace(/(^|[\s(\u201c])to(?=[ \t]+[^\s.,;:!?)])[ \t]+/gi, (m, lead, at) => (
     !caps && /T/.test(m) && !startsSentence(text, at + lead.length) ? m : lead));
 }
