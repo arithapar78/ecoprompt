@@ -1,7 +1,7 @@
 const { onRequest } = require("firebase-functions/v2/https");
 const admin = require("firebase-admin");
 const { createTrackHandler } = require("./track");
-const { splitByPlatform, splitByAction, sliceForPlatform, emptySlice, savingsEstimate } = require("./stats");
+const { splitByPlatform, splitByAction, sliceForPlatform, emptySlice, savingsEstimate, reductionPercent } = require("./stats");
 const { createPublicTotalsHandler } = require("./public-totals");
 const { PLATFORMS } = require("./validate");
 
@@ -73,9 +73,7 @@ function aggregateByUser(docs, platform) {
         promptsOptimized: 0,
         originalTokens: 0,
         optimizedTokens: 0,
-        tokensSaved: 0,
-        reductionCount: 0,
-        reductionSum: 0
+        tokensSaved: 0
       };
     }
     const u = byUser[uid];
@@ -84,10 +82,6 @@ function aggregateByUser(docs, platform) {
     u.originalTokens += sl.originalTokens;
     u.optimizedTokens += sl.optimizedTokens;
     u.tokensSaved += sl.tokensSaved;
-    if (d.reductionPercent != null) {
-      u.reductionSum += d.reductionPercent;
-      u.reductionCount += 1;
-    }
   }
   return byUser;
 }
@@ -153,23 +147,16 @@ exports.getAnalyticsStats = onRequest(
       let totalOptimizedTokens = 0;
       let totalTokensSaved = 0;
       let totalCharactersSaved = 0;
-      let reductionSum = 0;
-      let reductionCount = 0;
 
       for (const u of Object.values(byUser)) {
         totalPromptsOptimized += u.promptsOptimized;
         totalOriginalTokens += u.originalTokens;
         totalOptimizedTokens += u.optimizedTokens;
         totalTokensSaved += u.tokensSaved;
-        reductionSum += u.reductionSum;
-        reductionCount += u.reductionCount;
       }
 
       // charactersSaved lives on optimizationEvents; skip for now (not in stats collections)
-      const averageReductionPercent =
-        reductionCount > 0
-          ? parseFloat((reductionSum / reductionCount).toFixed(2))
-          : 0;
+      const averageReductionPercent = reductionPercent(totalTokensSaved, totalOriginalTokens);
 
       // Platform / action splits (unfiltered by platform, so the dashboard can
       // always show the full picture and the filter options).
@@ -194,10 +181,7 @@ exports.getAnalyticsStats = onRequest(
           originalTokens: u.originalTokens,
           optimizedTokens: u.optimizedTokens,
           tokensSaved: u.tokensSaved,
-          reductionPercent:
-            u.reductionCount > 0
-              ? parseFloat((u.reductionSum / u.reductionCount).toFixed(2))
-              : 0
+          reductionPercent: reductionPercent(u.tokensSaved, u.originalTokens)
         }))
         .sort((a, b) => {
           const n = (l) => parseInt(l.slice(1), 10);

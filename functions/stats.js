@@ -20,6 +20,13 @@ function savingsEstimate(tokensSaved) {
   };
 }
 
+// Share of the original tokens that was cut, in percent with one decimal.
+// Always from summed totals, never an average of percentages.
+function reductionPercent(tokensSaved, originalTokens) {
+  if (!(originalTokens > 0)) return 0;
+  return parseFloat(((tokensSaved / originalTokens) * 100).toFixed(1));
+}
+
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 
 function emptySlice() { return { events: 0, tokensSaved: 0, originalTokens: 0, optimizedTokens: 0 }; }
@@ -70,4 +77,4 @@ function sliceForPlatform(doc, platform) {
   return { ...s, promptsOptimized: s.events };
 }
 
-module.exports = { savingsEstimate, splitByPlatform, splitByAction, sliceForPlatform, emptySlice };
+module.exports = { savingsEstimate, reductionPercent, splitByPlatform, splitByAction, sliceForPlatform, emptySlice };
