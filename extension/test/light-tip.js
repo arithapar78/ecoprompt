@@ -8,7 +8,7 @@ const vm = require('vm');
 const sb = { window: {} };
 vm.createContext(sb);
 vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'lib', 'light-tip.js'), 'utf8'), sb);
-const { tip, TIP, show } = sb.window.EcoLightTip;
+const { tip, TIP, isSimple } = sb.window.EcoLightTip;
 
 const SHOW = [
   'What is the capital of Australia?', 'what’s the tallest mountain in the world', 'Who wrote Pride and Prejudice?',
@@ -31,7 +31,5 @@ const HIDE = [
 ];
 for (const p of SHOW) assert.equal(tip(p), TIP, `should show: ${p}`);
 for (const p of HIDE) assert.equal(tip(p), '', `should hide: ${p}`);
-const el = {};
-show(el, SHOW[0]); assert.deepEqual(el, { textContent: TIP, hidden: false });
-show(el, HIDE[0]); assert.deepEqual(el, { textContent: '', hidden: true });
+assert.equal(isSimple(SHOW[0]), true); assert.equal(isSimple(HIDE[0]), false);
 console.log(`PASSED — lighter model tip: ${SHOW.length} shown, ${HIDE.length} hidden\n`);

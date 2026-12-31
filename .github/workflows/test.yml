@@ -36,6 +36,9 @@ jobs:
       - name: Lighter model tip test
         run: node extension/test/light-tip.js
 
+      - name: Advice, answers without AI, water saved
+        run: node extension/test/advice.js
+
       - name: Extension sampling test
         run: node extension/test/sampling-fidelity.js
 

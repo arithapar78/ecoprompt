@@ -28,7 +28,7 @@
         "https://*.stripe.com/*",
         "https://checkout.stripe.com/*"
       ],
-      "js": ["content/content-script.js", "content/widget.js"],
+      "js": ["content/content-script.js", "lib/thinking-mode.js", "content/widget.js", "content/water-note.js"],
       "run_at": "document_idle",
       "all_frames": false,
       "match_about_blank": false

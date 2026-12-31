@@ -35,6 +35,9 @@ body.w { margin: 0; padding: 0; display: block; }
 .panel .saved-note span { font-size: 12px; }
 .panel .short-note { margin: 0; font-size: 12px; line-height: 1.35; }
 .panel .check { font-size: 12px; }
+.panel .advice { font-size: 12px; line-height: 1.3; padding: 6px 10px; gap: 8px; }
+.panel .advice .ghost { font-size: 12px; padding: 4px 10px; }
+.panel .pick { font-size: 12px; padding: 1px 4px; }
 .panel .msg { min-height: 1.2em; font-size: 12px; line-height: 1.35; }
 
 /* ── New look: states and pieces the old sheet did not have ── */

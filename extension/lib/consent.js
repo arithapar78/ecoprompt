@@ -14,6 +14,9 @@
 // Widget: asked in the widget's panel the first time it is opened, before the text box is
 // read (another Chrome Web Store rule).
 //   ecoPromptWidget: true = agreed, false = button off, missing = button shown, not asked yet.
+//   ecoPromptWidgetQuestion: which wording was answered. Reading more needs a higher
+//   ECO_WIDGET_READS, which asks everyone again. 1 = the text box. 2 = also the labels of the
+//   buttons around it on AI sites, to see if thinking is on.
 //
 // The service worker loads this file too, for the getters.
 
@@ -41,9 +44,9 @@ async function ecoSetShareChoice(on) {
   await chrome.storage.local.set({ [ECO_SHARE_KEY]: on === true, [ECO_SHARE_QUESTION_KEY]: ECO_SHARE_QUESTION });
 }
 
-// "Ask for short answers" (lib/short-answers.js): off until switched on. Not a consent question.
-const ecoGetShortAnswers = async () => (await chrome.storage.local.get('ecoPromptShortAnswers')).ecoPromptShortAnswers === true;
-const ecoSetShortAnswers = (on) => chrome.storage.local.set({ ecoPromptShortAnswers: on });
+// Short answers (lib/short-answers.js): 'simple' until changed. Not a consent question.
+const ecoGetShortAnswers = async () => EcoShortAnswers.mode((await chrome.storage.local.get('ecoPromptShortAnswers')).ecoPromptShortAnswers);
+const ecoSetShortAnswers = (mode) => chrome.storage.local.set({ ecoPromptShortAnswers: mode });
 
 const ECO_QUESTIONS = [
   {
@@ -77,12 +80,17 @@ const ECO_QUESTIONS = [
   },
 ];
 
+const ECO_WIDGET_READS = 2;
 const ECO_WIDGET_QUESTION = {
-  get: async () => (await chrome.storage.local.get('ecoPromptWidget')).ecoPromptWidget,
-  set: (on) => chrome.storage.local.set({ ecoPromptWidget: on }),
+  get: async () => {
+    const s = await chrome.storage.local.get(['ecoPromptWidget', 'ecoPromptWidgetQuestion']);
+    if (s.ecoPromptWidget === false) return false;
+    return s.ecoPromptWidget === true && s.ecoPromptWidgetQuestion === ECO_WIDGET_READS ? true : undefined;
+  },
+  set: (on) => chrome.storage.local.set({ ecoPromptWidget: on, ecoPromptWidgetQuestion: ECO_WIDGET_READS }),
   html: `
     <h2 id="eco-ask-title" class="card-title" tabindex="-1" autofocus>Let EcoPrompt read this text box?</h2>
-    <p><b>What it reads:</b> the text in the box you are typing in, only when you open EcoPrompt there or click its buttons.</p>
+    <p><b>What it reads:</b> the text in the box you are typing in, only when you open EcoPrompt there or click its buttons. On AI sites, also the names of the buttons around it, to see if “thinking” is on.</p>
     <p><b>What it does:</b> shortens it on this computer, and changes the box only when you click Insert. Your text is never saved or sent.</p>
     <p class="muted">Asked once. You can switch the button off in EcoPrompt’s Settings.</p>
     <div class="ask-actions">

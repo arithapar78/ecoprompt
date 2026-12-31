@@ -9,7 +9,10 @@
 //     question the panel asks the first time, and goes only to our own frame. The page cannot see that frame or listen in: it is an extension page, and
 //     the two talk over a chrome.runtime port, never window.postMessage.
 //   - Never on password fields, or fields the page marks as payment, one-time code or search.
-//   - Nothing is stored, logged or sent from here.
+//   - On known AI sites, the labels of the buttons around the box are read with it, only to see
+//     if thinking is on (lib/thinking-mode.js). Not the chat.
+//   - Nothing is stored or logged from here. The only thing passed on is "thinking was switched
+//     off", as a number.
 // Cost rules: until a text box has focus this is two passive listeners. No timers, no polling.
 
 (function () {
@@ -112,6 +115,39 @@
     const after = readField(el);
     // Some pages put the old text back. Then the panel offers Copy instead of claiming success.
     return squash(after) === squash(replace ? text : before + text) || (after !== before && squash(after).includes(squash(text)));
+  }
+
+  // ── Is thinking on? ────────────────────────────────────────────────────────
+
+  function thinkingMode() {
+    if (!field || !window.EcoThinkingMode.supports(location.hostname)) return 'unknown';
+    // The box the text field sits in, buttons included; on some sites the model name is above it.
+    let area = field.closest('form') || field;
+    for (let i = 0; i < 6 && area.parentElement && area.querySelectorAll('button').length < 3; i++) area = area.parentElement;
+    const buttons = new Set([...area.querySelectorAll('button, [role="button"], [role="switch"], [role="slider"]'),
+      ...document.querySelectorAll('button[data-testid*="model"], button[aria-label*="model" i], button[aria-label*="mode picker" i]')]);
+    const controls = [];
+    for (const el of [...buttons].slice(0, 60)) {
+      if (!el.getClientRects().length || el.contains(field)) continue;
+      const state = el.getAttribute('aria-pressed') ?? el.getAttribute('aria-checked');
+      const pressed = state === 'true' ? true : state === 'false' ? false : null;
+      for (const label of [el.getAttribute('aria-valuetext'), el.innerText, el.getAttribute('aria-label')]) if (label) controls.push({ label, pressed });
+    }
+    return window.EcoThinkingMode.read(location.hostname, controls);
+  }
+
+  // The user was told thinking is on. Look once a second, for two minutes at most, and count the
+  // saving only if it really goes off.
+  let watching = null;
+  function watchThinking(saving) {
+    clearInterval(watching);
+    const until = Date.now() + 120000;
+    watching = setInterval(() => {
+      if (Date.now() > until || !chrome.runtime?.id) return clearInterval(watching);
+      if (thinkingMode() !== 'off') return;
+      clearInterval(watching);
+      chrome.runtime.sendMessage({ type: 'SAVE_WATER', ...saving }).catch(() => {});
+    }, 1000);
   }
 
   // ── The button ─────────────────────────────────────────────────────────────
@@ -244,7 +280,8 @@
     port = p;
     const read = () => {
       const text = field ? readField(field) : '';
-      return text.length > MAX_PREFILL_CHARS ? { text: '', tooLong: true } : { text: text.trim() ? text : '', tooLong: false };
+      const mode = thinkingMode();
+      return text.length > MAX_PREFILL_CHARS ? { text: '', tooLong: true, mode } : { text: text.trim() ? text : '', tooLong: false, mode };
     };
     p.onMessage.addListener(async (m) => {
       if (m.type === 'close') closePanel(true);
@@ -255,6 +292,7 @@
         let ok = false;
         try { ok = !!field && await writeField(field, m.text, m.replace); } catch (_) { /* reported below */ }
         inserting = false;
+        if (ok && m.watch) watchThinking(m.watch);
         if (port !== p) return;
         p.postMessage({ type: 'inserted', ok }); // it asks us to close once this is counted
       }

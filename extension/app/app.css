@@ -250,6 +250,22 @@ kbd { font: inherit; font-weight: 500; opacity: .7; margin-left: 6px; }
 .ask h2:focus-visible { outline: none; }
 .ask-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 
+/* ── Advice, water saved, About and What's new ───────────────── */
+.pick { font: inherit; font-weight: 700; color: var(--eco-text-1); background: var(--eco-surface-2); border: 1px solid var(--eco-border); border-radius: 8px 2px 8px 2px; padding: 3px 6px; }
+.advice { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.4; background: var(--eco-accent-soft); border-radius: var(--eco-radius-sm); }
+.advice[hidden] { display: none; }
+.advice .ghost { flex: none; }
+.story p { margin: 0; max-width: 68ch; }
+.flow { display: flex; gap: 4px; }
+.flow div { display: flex; flex-direction: column; min-width: 58px; padding: 10px 12px; color: var(--eco-readout-1); background: var(--eco-readout); border-radius: var(--eco-r-btn); }
+.flow .cool { color: var(--eco-text-1); background: var(--eco-surface-2); padding: 10px 8px; }
+.flow b { font-size: 17px; white-space: nowrap; }
+.flow span { font-size: 13px; }
+.news { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 10px; }
+.card .news { margin: 0; }
+.news li { display: flex; flex-direction: column; padding-left: 12px; border-left: 3px solid var(--eco-accent); font-size: 14px; line-height: 1.4; }
+.news span { color: var(--eco-text-2); font-size: 13px; }
+
 /* ── Extension only ──────────────────────────────────────────── */
 .w:has(.ask) .panel { visibility: hidden; }
 .w .ask { padding: 16px; }

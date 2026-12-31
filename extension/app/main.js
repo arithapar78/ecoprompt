@@ -7,9 +7,9 @@ const $ = (id) => document.getElementById(id);
 
 // ── Tabs ─────────────────────────────────────────────────────────────────────
 
-const TABS = ['optimizer', 'energy', 'settings'];
+const TABS = ['optimizer', 'energy', 'about', 'settings'];
 // Addresses used before 10.3.0, in case someone bookmarked one.
-const OLD_TABS = { history: 'energy', accuracy: 'energy', about: 'settings' };
+const OLD_TABS = { history: 'energy', accuracy: 'energy' };
 
 function selectTab(name) {
   for (const t of TABS) {
@@ -20,7 +20,7 @@ function selectTab(name) {
   }
   document.querySelector('.content').scrollTop = 0;
   history.replaceState(null, '', `#${name}`);
-  if (name === 'energy') loadAndRender();
+  if (name === 'energy') { loadAndRender(); showWater(); }
   if (name === 'settings') refreshSettings();
 }
 
@@ -64,6 +64,7 @@ $('theme-auto').addEventListener('change', (e) => {
 
 let lastOptimized = '';   // what is shown and copied, with the short-answer line if it is on
 let lastRun = null;       // { original, optimized } from the optimizer alone
+let shortAdded = false;   // the short-answer line is in lastOptimized
 let debounceId = null;
 let copyTimer = null;
 
@@ -96,7 +97,8 @@ function showSpelling(original) {
 // The savings and shared counts always use the optimizer's text, without the added line.
 function showOutput() {
   if (!lastRun) return;
-  const { text, note } = EcoShortAnswers.apply(lastRun.original, lastRun.optimized, $('short-toggle').checked);
+  const { text, note, added } = EcoShortAnswers.apply(lastRun.original, lastRun.optimized, $('short-toggle').value);
+  shortAdded = added;
   lastOptimized = text;
   $('output').textContent = text;
   $('short-note').textContent = note;
@@ -122,13 +124,17 @@ function onOptimize() {
   $('co2').textContent = f.co2;
   EcoFootprint.showSavings($('saved-note'), s);
   showSpelling(original);
-  window.EcoLightTip.show($('light-tip'), original);
+  EcoAdvice.show($('advice'), EcoAdvice.advise(original), async (a) => {
+    if (a.kind === 'local') { try { await navigator.clipboard.writeText(a.answer); } catch (_) { return false; } }
+    await ecoSaveWater(original, { [a.kind]: EcoWater.WH[a.kind] });
+  });
   $('result').classList.remove('hidden');
   ecoRecordUse({ original, optimized, source: 'app', outcome: 'optimized' });
+  ecoSaveWater(original, { trim: s.energySavedWh });
 }
 $('optimize').addEventListener('click', onOptimize);
-const showShort = async () => { $('short-toggle').checked = await ecoGetShortAnswers(); showOutput(); };
-$('short-toggle').addEventListener('change', (e) => { showOutput(); ecoSetShortAnswers(e.target.checked); });
+const showShort = async () => { $('short-toggle').value = await ecoGetShortAnswers(); showOutput(); };
+$('short-toggle').addEventListener('change', (e) => { showOutput(); ecoSetShortAnswers(e.target.value); });
 chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && c.ecoPromptShortAnswers) showShort(); });
 showShort();
 window.addEventListener('keydown', (e) => {
@@ -139,6 +145,7 @@ $('copy').addEventListener('click', async () => {
   if (!lastOptimized) return;
   let ok = true;
   try { await navigator.clipboard.writeText(lastOptimized); } catch (_) { ok = false; }
+  if (ok && shortAdded) ecoSaveWater(lastRun.original, { short: EcoWater.WH.short });
   $('copy').textContent = ok ? 'Copied' : 'Could not copy';
   clearTimeout(copyTimer);
   copyTimer = setTimeout(() => { $('copy').textContent = 'Copy'; }, COPY_FEEDBACK_MS);
@@ -155,6 +162,42 @@ chrome.storage.local.get('ecoPromptDesktopBannerClosed')
 $('desktop-banner-no').addEventListener('click', closeDesktopBanner);
 $('desktop-banner').querySelector('a').addEventListener('click', closeDesktopBanner);
 
+// ── Water saved ──────────────────────────────────────────────────────────────
+
+async function showWater() {
+  const { total } = await chrome.runtime.sendMessage({ type: 'GET_WATER' });
+  $('water-total').textContent = EcoWater.amount(EcoWater.ml(EcoWater.total(total)));
+  $('water-lines').replaceChildren(...EcoWater.lines(total).map(([name, value]) => {
+    const li = document.createElement('li');
+    for (const t of [name, value]) li.appendChild(document.createElement('span')).textContent = t;
+    return li;
+  }));
+}
+
+// The note from the last AI session, when no web page was open to show it.
+async function showWaterNote() {
+  const note = (await chrome.storage.session.get('ecoPromptWaterNote')).ecoPromptWaterNote;
+  chrome.action.setBadgeText({ text: '' });
+  if (!note) return;
+  $('water-banner').querySelector('b').textContent = `${note.headline}.`;
+  $('water-banner').querySelector('span').textContent = note.detail;
+  $('water-banner').hidden = false;
+  chrome.storage.session.remove('ecoPromptWaterNote');
+}
+$('water-banner-ok').addEventListener('click', () => { $('water-banner').hidden = true; });
+
+// ── What's new ───────────────────────────────────────────────────────────────
+
+const news = $('whats-new');
+EcoWhatsNew.list($('about-news'));
+$('whats-new-open').addEventListener('click', () => EcoWhatsNew.open(news));
+$('whats-new-ok').addEventListener('click', () => news.close());
+$('whats-new-why').addEventListener('click', () => { news.close(); selectTab('about'); });
+async function whatsNew() {
+  const s = await chrome.storage.local.get('ecoPromptWhatsNew');
+  EcoWhatsNew.once(news, s.ecoPromptWhatsNew ?? 0, (id) => chrome.storage.local.set({ ecoPromptWhatsNew: id }));
+}
+
 // ── Settings ─────────────────────────────────────────────────────────────────
 
 $('about-version').textContent = `Version ${chrome.runtime.getManifest().version}`;
@@ -166,6 +209,7 @@ async function refreshSettings() {
   $('widget-status').textContent = widgetOn
     ? 'Ready. The widget appears next to text boxes on pages you open or reload.' : 'Off.';
 
+  $('water-toggle').checked = (await chrome.storage.local.get('ecoPromptWaterNotes')).ecoPromptWaterNotes !== false;
   $('energy-toggle').checked = (await ecoGetEnergyChoice()) === true;
 
   const share = await ecoGetShareChoice();
@@ -178,6 +222,7 @@ async function refreshSettings() {
 }
 
 $('widget-toggle').addEventListener('change', (e) => chrome.storage.local.set({ ecoPromptWidget: e.target.checked }));
+$('water-toggle').addEventListener('change', (e) => chrome.storage.local.set({ ecoPromptWaterNotes: e.target.checked }));
 $('energy-toggle').addEventListener('change', (e) => ecoSetEnergyChoice(e.target.checked));
 $('share-toggle').addEventListener('change', (e) => ecoSetShareChoice(e.target.checked));
 $('share-reset').addEventListener('click', async () => {
@@ -189,4 +234,5 @@ chrome.storage.onChanged.addListener((_, area) => { if (area === 'local' && !$('
 // ── Start ────────────────────────────────────────────────────────────────────
 
 tabFromHash();
-ecoAskOnce();
+showWaterNote();
+ecoAskOnce().then(whatsNew);

@@ -12,6 +12,9 @@
   let inputAtOptimize = '';
   let tokTimer = null;
   let grabbing = false;
+  let mode = 'unknown';      // is thinking on, as far as the page's buttons say
+  let shortAdded = false;    // the short-answer line is in `output`
+  let advice = null;
 
   const TOO_LONG = 'That text box is too long to load (over 20,000 characters). Paste the part you want to shorten.';
   const say = (t, err = false) => { const m = $('w-msg'); m.textContent = t; m.classList.toggle('error', err); };
@@ -36,7 +39,8 @@
 
   function showOutput() {
     if (!optimized) return;
-    const { text, note } = EcoShortAnswers.apply(inputAtOptimize, optimized, $('w-short').checked);
+    const { text, note, added } = EcoShortAnswers.apply(inputAtOptimize, optimized, $('w-short').value);
+    shortAdded = added;
     output = text;
     $('w-out').textContent = text;
     $('w-short-note').textContent = note;
@@ -50,7 +54,11 @@
     optimized = out;
     inputAtOptimize = $('w-input').value;
     showOutput();
-    window.EcoLightTip.show($('w-light-tip'), inputAtOptimize);
+    advice = EcoAdvice.advise(original, mode);
+    EcoAdvice.show($('w-advice'), advice, async (a) => {
+      if (a.kind === 'local' && !await copy(a.answer)) return false;
+      await ecoSaveWater(original, { [a.kind]: EcoWater.WH[a.kind] });
+    });
     $('w-stat').textContent = s.tokensSaved > 0
       ? `−${s.tokensSaved} tokens · ${s.percentReduction}% shorter`
       : 'Already lean';
@@ -61,24 +69,35 @@
     $('w-insert').focus();
   }
 
-  function onInsert() {
+  async function onInsert() {
     if (!optimized || $('w-insert').disabled) return;
     $('w-insert').disabled = true;
     say('Inserting…');
-    port.postMessage({ type: 'insert', text: output, replace: replaceMode });
+    // Thinking is on for a simple question: the page tells us if it gets switched off.
+    const watch = advice?.watch ? { items: [{ kind: 'thinking', wh: EcoWater.WH.thinking }], key: await ecoDigest(inputAtOptimize.trim()) } : null;
+    port.postMessage({ type: 'insert', text: output, replace: replaceMode, watch });
   }
 
-  async function copy() {
-    try { await navigator.clipboard.writeText(output); return true; } catch (_) { /* the page may forbid it */ }
-    getSelection().selectAllChildren($('w-out'));
+  async function copy(text = output) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (_) { /* the page may forbid it */ }
+    const put = (e) => { e.preventDefault(); e.clipboardData.setData('text/plain', text); };
+    document.addEventListener('copy', put, { once: true });
     const ok = document.execCommand('copy');
-    getSelection().removeAllRanges();
+    document.removeEventListener('copy', put);
     return ok;
   }
 
-  const record = (outcome) => ecoRecordUse({ original: inputAtOptimize.trim(), optimized, source: 'widget', outcome });
+  const saveWater = () => ecoSaveWater(inputAtOptimize.trim(), {
+    trim: window.EcoPromptOptimizer.calculateSavings(inputAtOptimize.trim(), optimized).energySavedWh,
+    short: shortAdded ? EcoWater.WH.short : 0,
+  });
+  const record = async (outcome) => {
+    await ecoRecordUse({ original: inputAtOptimize.trim(), optimized, source: 'widget', outcome });
+    await saveWater();
+  };
 
   port.onMessage.addListener(async (m) => {
+    if (m.mode) mode = m.mode;
     if (m.type === 'open') {
       load(m.text);
       const ta = $('w-input');
@@ -115,11 +134,14 @@
   const close = () => port.postMessage({ type: 'close' });
   $('w-close').addEventListener('click', close);
   $('w-opt').addEventListener('click', onOptimize);
-  $('w-short').checked = await ecoGetShortAnswers();
-  $('w-short').addEventListener('change', (e) => { showOutput(); ecoSetShortAnswers(e.target.checked); });
+  $('w-short').value = await ecoGetShortAnswers();
+  $('w-short').addEventListener('change', (e) => { showOutput(); ecoSetShortAnswers(e.target.value); });
   $('w-insert').addEventListener('click', onInsert);
   $('w-copy').addEventListener('click', async () => {
-    if (optimized) say(await copy() ? 'Copied.' : 'Could not copy. Use Insert instead.');
+    if (!optimized) return;
+    const ok = await copy();
+    say(ok ? 'Copied.' : 'Could not copy. Use Insert instead.');
+    if (ok) saveWater();
   });
   $('w-input').addEventListener('input', () => {
     clearTimeout(tokTimer);

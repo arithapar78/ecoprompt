@@ -9,6 +9,8 @@ importScripts(
   '../lib/token-counter.js',
   '../lib/consent.js',
   '../lib/analytics-tracker.js',
+  '../lib/water-saved.js',
+  '../lib/water-ledger.js',
 );
 
 // ── State ──────────────────────────────────────────────────────────────────
@@ -42,6 +44,7 @@ chrome.alarms.create(FLUSH_ALARM, { periodInMinutes: FLUSH_PERIOD_MIN });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === FLUSH_ALARM) flushToLocal();
   if (alarm.name === ECO_RETRY_ALARM) ecoRetrySend();
+  if (alarm.name === ECO_WATER_ALARM) ecoWaterIdle();
 });
 
 chrome.runtime.onSuspend.addListener(() => {
@@ -70,6 +73,8 @@ chrome.storage.onChanged.addListener((changes, area) => {
 // First install: open the full page, where the questions appear.
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   if (reason === 'install') chrome.runtime.openOptionsPage();
+  // After an update the icon says NEW until the page with the "What's new" window is opened.
+  if (reason === 'update') chrome.action.setBadgeText({ text: 'NEW' });
 });
 
 // ── Tab metadata cache ─────────────────────────────────────────────────────
@@ -242,6 +247,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Optimize or a widget Insert: numbers and labels only.
   if (message.type === 'RECORD_USE') {
     ecoTrackUse(message.input).then(sendResponse);
+    return true;
+  }
+
+  // Work the AI did not have to do: numbers per kind (lib/water-ledger.js).
+  if (message.type === 'SAVE_WATER') {
+    ecoWaterAdd(message, sender.tab).then(() => sendResponse({ ok: true }));
+    return true;
+  }
+  if (message.type === 'GET_WATER') {
+    ecoWaterStatus().then(sendResponse);
     return true;
   }
 
