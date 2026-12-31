@@ -62,7 +62,8 @@ $('theme-auto').addEventListener('change', (e) => {
 
 // ── Optimizer ────────────────────────────────────────────────────────────────
 
-let lastOptimized = '';
+let lastOptimized = '';   // what is shown and copied, with the short-answer line if it is on
+let lastRun = null;       // { original, optimized } from the optimizer alone
 let debounceId = null;
 let copyTimer = null;
 
@@ -74,7 +75,7 @@ function formatSavings(s) {
   return {
     energy: wh < 0.001 ? (wh * 1000).toFixed(4) : wh.toFixed(6),
     unit: wh < 0.001 ? 'mWh' : 'Wh',
-    water: (s.waterSavedLiters * 1000).toFixed(4),
+    water: (s.waterSavedLiters * 1000).toFixed(6),
     co2: (s.co2SavedGrams * 1000).toFixed(3),
   };
 }
@@ -84,12 +85,30 @@ $('input').addEventListener('input', () => {
   debounceId = setTimeout(() => { $('live-tokens').textContent = countTokens($('input').value); }, TOKEN_DEBOUNCE_MS);
 });
 
+// "Spelling fixed: recieve → receive". On screen only; never logged or sent.
+function showSpelling(original) {
+  const typos = window.EcoPromptOptimizer.findTypos(original);
+  const shown = typos.slice(0, 6).map(([from, to]) => `${from} → ${to}`).join(', ');
+  $('spelling').textContent = `Spelling fixed: ${shown}${typos.length > 6 ? `, and ${typos.length - 6} more` : ''}`;
+  $('spelling').hidden = !typos.length;
+}
+
+// The savings and shared counts always use the optimizer's text, without the added line.
+function showOutput() {
+  if (!lastRun) return;
+  const { text, note } = EcoShortAnswers.apply(lastRun.original, lastRun.optimized, $('short-toggle').checked);
+  lastOptimized = text;
+  $('output').textContent = text;
+  $('short-note').textContent = note;
+  $('short-note').hidden = !note;
+}
+
 function onOptimize() {
   const original = $('input').value.trim();
   if (!original) return;
   const { optimized, stats: s } = window.EcoPromptOptimizer.getOptimizationStats(original);
-  lastOptimized = optimized;
-  $('output').textContent = optimized;
+  lastRun = { original, optimized };
+  showOutput();
   $('tok-before').textContent = s.originalTokens;
   $('tok-after').textContent = s.optimizedTokens;
   $('tok-saved').textContent = s.tokensSaved;
@@ -102,10 +121,16 @@ function onOptimize() {
   $('water').textContent = f.water;
   $('co2').textContent = f.co2;
   EcoFootprint.showSavings($('saved-note'), s);
+  showSpelling(original);
+  window.EcoLightTip.show($('light-tip'), original);
   $('result').classList.remove('hidden');
   ecoRecordUse({ original, optimized, source: 'app', outcome: 'optimized' });
 }
 $('optimize').addEventListener('click', onOptimize);
+const showShort = async () => { $('short-toggle').checked = await ecoGetShortAnswers(); showOutput(); };
+$('short-toggle').addEventListener('change', (e) => { showOutput(); ecoSetShortAnswers(e.target.checked); });
+chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && c.ecoPromptShortAnswers) showShort(); });
+showShort();
 window.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !$('view-optimizer').hidden) { e.preventDefault(); onOptimize(); }
 });

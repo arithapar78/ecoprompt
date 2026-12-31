@@ -7,7 +7,8 @@
   $('w-kbd').textContent = navigator.platform.toUpperCase().includes('MAC') ? '⌘↵' : 'Ctrl+↵';
 
   let replaceMode = false;   // the text box already had text: Insert overwrites it
-  let optimized = '';
+  let optimized = '';        // the optimizer's text: savings and counts use this
+  let output = '';           // what is shown, copied and inserted
   let inputAtOptimize = '';
   let tokTimer = null;
   let grabbing = false;
@@ -21,7 +22,7 @@
   const port = chrome.tabs.connect(tab.id, { frameId: 0, name: location.hash.slice(1) });
 
   function resetResult() {
-    optimized = '';
+    optimized = output = '';
     $('w-result').hidden = true;
     say('');
   }
@@ -33,13 +34,23 @@
     resetResult();
   }
 
+  function showOutput() {
+    if (!optimized) return;
+    const { text, note } = EcoShortAnswers.apply(inputAtOptimize, optimized, $('w-short').checked);
+    output = text;
+    $('w-out').textContent = text;
+    $('w-short-note').textContent = note;
+    $('w-short-note').hidden = !note;
+  }
+
   function onOptimize() {
     const original = $('w-input').value.trim();
     if (!original) { say('Type or paste a prompt first.', true); return; }
     const { optimized: out, stats: s } = window.EcoPromptOptimizer.getOptimizationStats(original);
     optimized = out;
     inputAtOptimize = $('w-input').value;
-    $('w-out').textContent = out;
+    showOutput();
+    window.EcoLightTip.show($('w-light-tip'), inputAtOptimize);
     $('w-stat').textContent = s.tokensSaved > 0
       ? `−${s.tokensSaved} tokens · ${s.percentReduction}% shorter`
       : 'Already lean';
@@ -54,11 +65,11 @@
     if (!optimized || $('w-insert').disabled) return;
     $('w-insert').disabled = true;
     say('Inserting…');
-    port.postMessage({ type: 'insert', text: optimized, replace: replaceMode });
+    port.postMessage({ type: 'insert', text: output, replace: replaceMode });
   }
 
   async function copy() {
-    try { await navigator.clipboard.writeText(optimized); return true; } catch (_) { /* the page may forbid it */ }
+    try { await navigator.clipboard.writeText(output); return true; } catch (_) { /* the page may forbid it */ }
     getSelection().selectAllChildren($('w-out'));
     const ok = document.execCommand('copy');
     getSelection().removeAllRanges();
@@ -104,6 +115,8 @@
   const close = () => port.postMessage({ type: 'close' });
   $('w-close').addEventListener('click', close);
   $('w-opt').addEventListener('click', onOptimize);
+  $('w-short').checked = await ecoGetShortAnswers();
+  $('w-short').addEventListener('change', (e) => { showOutput(); ecoSetShortAnswers(e.target.checked); });
   $('w-insert').addEventListener('click', onInsert);
   $('w-copy').addEventListener('click', async () => {
     if (optimized) say(await copy() ? 'Copied.' : 'Could not copy. Use Insert instead.');

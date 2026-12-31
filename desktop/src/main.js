@@ -3,6 +3,8 @@ import { showSavings } from './footprint.js';
 import { initEnergy } from './energy.js';
 import { initDebug } from './debug.js';
 import { recordUse } from './telemetry.js';
+import { shortAnswers } from './short-setting.js';
+import { initClaudeCode } from './claude-code.js';
 
 const TOKEN_DEBOUNCE_MS = 150;
 const COPY_FEEDBACK_MS = 1400;
@@ -11,7 +13,8 @@ const $ = (id) => document.getElementById(id);
 const input = $('input');
 const optimizeBtn = $('optimize');
 const copyBtn = $('copy');
-let lastOptimized = '';
+let lastOptimized = '';   // what is shown and copied, with the short-answer line if it is on
+let lastRun = null;       // { original, optimized } from the optimizer alone
 let debounceId = null;
 let copyTimer = null;
 
@@ -24,7 +27,7 @@ function formatSavings(s) {
   return {
     energy: wh < 0.001 ? (wh * 1000).toFixed(4) : wh.toFixed(6),
     unit: wh < 0.001 ? 'mWh' : 'Wh',
-    water: (s.waterSavedLiters * 1000).toFixed(4),
+    water: (s.waterSavedLiters * 1000).toFixed(6),
     co2: (s.co2SavedGrams * 1000).toFixed(3),
   };
 }
@@ -34,14 +37,34 @@ input.addEventListener('input', () => {
   debounceId = setTimeout(() => { $('live-tokens').textContent = countTokens(input.value); }, TOKEN_DEBOUNCE_MS);
 });
 
+// "Spelling fixed: recieve → receive". On screen only; never logged or sent.
+function showSpelling(original) {
+  const typos = window.EcoPromptOptimizer.findTypos(original);
+  const shown = typos.slice(0, 6).map(([from, to]) => `${from} → ${to}`).join(', ');
+  $('spelling').textContent = `Spelling fixed: ${shown}${typos.length > 6 ? `, and ${typos.length - 6} more` : ''}`;
+  $('spelling').hidden = !typos.length;
+}
+
+// The savings and shared counts always use the optimizer's text, without the added line.
+function showOutput() {
+  if (!lastRun) return;
+  const { text, note } = window.EcoShortAnswers.apply(lastRun.original, lastRun.optimized, $('short-toggle').checked);
+  lastOptimized = text;
+  $('output').textContent = text;
+  $('short-note').textContent = note;
+  $('short-note').hidden = !note;
+}
+shortAnswers($('short-toggle'), showOutput);
+initClaudeCode();
+
 async function onOptimize() {
   const original = input.value.trim();
   if (!original) return;
   optimizeBtn.disabled = true;
   try {
     const { optimized, savings: s } = await optimize(original);
-    lastOptimized = optimized;
-    $('output').textContent = optimized;
+    lastRun = { original, optimized };
+    showOutput();
     $('tok-before').textContent = s.originalTokens;
     $('tok-after').textContent = s.optimizedTokens;
     $('tok-saved').textContent = s.tokensSaved;
@@ -54,6 +77,8 @@ async function onOptimize() {
     $('water').textContent = f.water;
     $('co2').textContent = f.co2;
     showSavings($('saved-note'), s);
+    showSpelling(original);
+  window.EcoLightTip.show($('light-tip'), original);
     $('result').classList.remove('hidden');
     // Counts only, and only sent if the user opted in (Rust decides).
     recordUse({ original, optimized, source: 'app', outcome: 'optimized' });

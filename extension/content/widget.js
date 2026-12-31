@@ -14,7 +14,7 @@
 
 (function () {
   const SIZE = 36;               // the button
-  const OPEN_W = 404, OPEN_H = 448;
+  const OPEN_W = 404, OPEN_H = 508;
   const MARGIN = 8;
   const MIN_FIELD_W = 120, MIN_FIELD_H = 14;
   const MAX_PREFILL_CHARS = 20000;

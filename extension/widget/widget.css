@@ -12,7 +12,7 @@ body.w { margin: 0; padding: 0; display: block; }
   padding: 14px;
   background: var(--eco-surface-solid);
   border: 1px solid var(--eco-border);
-  gap: 8px;
+  gap: 6px;
   border-radius: var(--eco-r-card);
   font-size: 13px;
   animation: pop .2s var(--eco-ease) both;
@@ -27,12 +27,14 @@ body.w { margin: 0; padding: 0; display: block; }
 .x:hover { color: var(--eco-text-1); }
 .w-ta { flex: 1; resize: none; min-height: 56px; }
 .w-out { min-height: 0; overflow: auto; resize: none; max-height: 84px; }
-.result { display: flex; flex-direction: column; gap: 8px; }
+.result { display: flex; flex-direction: column; gap: 6px; }
 .r-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .r-actions { display: flex; gap: 8px; align-items: center; }
 .saved { color: var(--eco-accent); font-size: 13px; font-weight: 700; }
 .panel .saved-note { font-size: 12px; line-height: 1.35; }
 .panel .saved-note span { font-size: 12px; }
+.panel .short-note { margin: 0; font-size: 12px; line-height: 1.35; }
+.panel .check { font-size: 12px; }
 .panel .msg { min-height: 1.2em; font-size: 12px; line-height: 1.35; }
 
 /* ── New look: states and pieces the old sheet did not have ── */

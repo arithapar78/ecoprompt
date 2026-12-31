@@ -1,0 +1,9 @@
+{
+  "name": "ecoprompt",
+  "displayName": "EcoPrompt",
+  "version": "0.1.0",
+  "description": "Shorter answers, a warning when a chat gets expensive, and a receipt that shows where your tokens went.",
+  "author": { "name": "LearnTAV", "url": "https://learntav.com" },
+  "homepage": "https://learntav.com",
+  "network": { "hosts": [] }
+}

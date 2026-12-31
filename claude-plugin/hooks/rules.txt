@@ -1,0 +1,5 @@
+Save tokens without losing quality:
+- Answer briefly. No intro, recap, or repeating code the user can already see in the diff. Keep warnings, errors and anything the user must decide. If the user asks for detail, give it.
+- Each step re-reads the whole chat, so use fewer steps: run independent tool calls together.
+- Search first, then read only the parts of large files you need. Do not re-read unchanged files.
+- Never skip tests or checks to save tokens.
