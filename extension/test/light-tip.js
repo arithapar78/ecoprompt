@@ -14,7 +14,7 @@ const SHOW = [
   'What is the capital of Australia?', 'what’s the tallest mountain in the world', 'Who wrote Pride and Prejudice?',
   'Hi there! Could you please tell me what the boiling point of water is?', 'When did World War 2 end?',
   'How many ounces are in a cup?', 'How do you spell necessary?', 'Translate good morning to Spanish',
-  'Proofread this: I goes to school', 'Where is the Eiffel Tower?', 'Define photosynthesis',
+  'Proofread this: I goes to school', 'Where is the Eiffel Tower?', 'Define photosynthesis', 'Fix my grammar: he go home', 'How many people live in Ohio?',
 ];
 const HIDE = [
   // thinking, planning, current facts
@@ -24,6 +24,7 @@ const HIDE = [
   // a mistake could hurt someone
   'How much ibuprofen can I take?', 'What is the dose of Tylenol for a child?', 'What are the symptoms of a stroke?',
   'Is it legal to record a call?', 'What is the tax on a gift?', 'What does chest pain mean?', 'What is made when bleach meets vinegar?',
+  'How long can I leave chicken out of the fridge?', 'What is my landlord allowed to do?', 'What is going on with my marriage?',
   // code, long, several questions, empty, other languages
   'What does this function return?', 'What is `x => x + 1`?', `What is ${'a very '.repeat(12)}long question?`,
   'What is a cat? What is a dog?', 'What is this?\nline two', '', '   ', null, '¿Cuál es la capital de Perú?', 'fix it',
