@@ -33,6 +33,8 @@ body.w { margin: 0; padding: 0; display: block; }
 .saved { color: var(--eco-accent); font-size: 13px; font-weight: 700; }
 .panel .saved-note { font-size: 12px; line-height: 1.35; }
 .panel .saved-note span { font-size: 12px; }
+.panel .short-note { margin: 0; font-size: 12px; line-height: 1.35; }
+.panel .check { font-size: 12px; }
 .panel .msg { min-height: 1.2em; font-size: 12px; line-height: 1.35; }
 
 /* ── New look: states and pieces the old sheet did not have ── */

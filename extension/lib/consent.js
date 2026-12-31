@@ -41,6 +41,10 @@ async function ecoSetShareChoice(on) {
   await chrome.storage.local.set({ [ECO_SHARE_KEY]: on === true, [ECO_SHARE_QUESTION_KEY]: ECO_SHARE_QUESTION });
 }
 
+// "Ask for short answers" (lib/short-answers.js): off until switched on. Not a consent question.
+const ecoGetShortAnswers = async () => (await chrome.storage.local.get('ecoPromptShortAnswers')).ecoPromptShortAnswers === true;
+const ecoSetShortAnswers = (on) => chrome.storage.local.set({ ecoPromptShortAnswers: on });
+
 const ECO_QUESTIONS = [
   {
     get: ecoGetEnergyChoice,

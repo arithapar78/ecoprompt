@@ -3,6 +3,7 @@
 import { optimize } from './engine.js';
 import { recordUse } from './telemetry.js';
 import { showSavings } from './footprint.js';
+import { shortAnswers } from './short-setting.js';
 
 const $ = (id) => document.getElementById(id);
 const tauri = window.__TAURI__;
@@ -18,7 +19,8 @@ const IS_MAC = navigator.platform.toUpperCase().includes('MAC');
 $('w-kbd').textContent = IS_MAC ? '⌘↵' : 'Ctrl+↵';
 
 let replaceMode = false;   // the text box already had text: Insert overwrites it
-let optimized = '';
+let optimized = '';        // the optimizer's text: savings and counts use this
+let output = '';           // what is shown, copied and inserted
 let inputAtOptimize = '';
 let tokTimer = null;
 let tooLong = false;       // the text box held more than the widget will load
@@ -33,7 +35,7 @@ function setOpen(open) {
 }
 
 function resetResult() {
-  optimized = '';
+  optimized = output = '';
   $('w-result').hidden = true;
   say('');
 }
@@ -63,6 +65,16 @@ $('w-input').addEventListener('input', () => {
   if (optimized && $('w-input').value !== inputAtOptimize) resetResult();
 });
 
+function showOutput() {
+  if (!optimized) return;
+  const { text, note } = window.EcoShortAnswers.apply(inputAtOptimize, optimized, $('w-short').checked);
+  output = text;
+  $('w-out').textContent = text;
+  $('w-short-note').textContent = note;
+  $('w-short-note').hidden = !note;
+}
+shortAnswers($('w-short'), showOutput);
+
 async function onOptimize() {
   const original = $('w-input').value.trim();
   if (!original) { say('Type or paste a prompt first.', true); return; }
@@ -71,7 +83,7 @@ async function onOptimize() {
     const { optimized: out, savings: s } = await optimize(original);
     optimized = out;
     inputAtOptimize = $('w-input').value;
-    $('w-out').textContent = out;
+    showOutput();
     $('w-stat').textContent = s.tokensSaved > 0
       ? `−${s.tokensSaved} tokens · ${s.percentReduction}% shorter`
       : 'Already lean';
@@ -90,7 +102,7 @@ async function onInsert() {
   $('w-insert').disabled = true;
   say('Inserting…');
   try {
-    const how = await invoke(INSERT_CMD, { text: optimized, replace: replaceMode });
+    const how = await invoke(INSERT_CMD, { text: output, replace: replaceMode });
     if (TRAY) say(how === 'inserted' ? 'Inserted.' : 'Copied. Paste where you want it.');
     // Counts only, and only sent if the user opted in (Rust decides).
     recordUse({ original: inputAtOptimize.trim(), optimized, source: TRAY ? 'menubar' : 'widget', outcome: how });
@@ -121,7 +133,7 @@ $('w-opt').addEventListener('click', onOptimize);
 $('w-insert').addEventListener('click', onInsert);
 $('w-copy').addEventListener('click', async () => {
   if (!optimized) return;
-  try { await navigator.clipboard.writeText(optimized); say('Copied.'); }
+  try { await navigator.clipboard.writeText(output); say('Copied.'); }
   catch (_) { say('Could not copy. Use Insert instead.', true); }
 });
 

@@ -6,7 +6,7 @@ A plugin that helps you spend fewer tokens in Claude Code. Early version: how mu
 - **Size note.** Tells you when a chat passes 100k, 200k, 400k and 700k tokens, and about what each step now costs to re-read. Only you see it, so it uses no tokens.
 - **`/ecoprompt:receipt`** shows where this chat's tokens went. **`/ecoprompt:receipt week`** adds up the last 7 days on this computer. It prints without asking Claude, so it uses no tokens.
 
-Dollar figures are estimates at API list prices (`scripts/usage.mjs`, checked 2026-12-31). On a monthly plan they are not your bill.
+Dollar figures are estimates at API list prices (`prices.json`, checked 2026-12-31). On a monthly plan they are not your bill.
 
 **Privacy.** Nothing is sent anywhere. The receipt opens the chat files Claude Code already keeps on your computer and uses only the token counts, model names and times. The plugin saves one number per chat: the last size mark it told you about.
 

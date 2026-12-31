@@ -1,5 +1,6 @@
 mod ai_apps;
 mod battery;
+mod claude_code;
 mod energy_model;
 mod fsutil;
 mod history;
@@ -712,6 +713,7 @@ pub fn run() {
             set_theme,
             get_energy_snapshot,
             get_history,
+            claude_code::claude_code_week,
             get_diagnostics,
             set_debug_logging,
             set_energy_params,

@@ -3,6 +3,8 @@ import { showSavings } from './footprint.js';
 import { initEnergy } from './energy.js';
 import { initDebug } from './debug.js';
 import { recordUse } from './telemetry.js';
+import { shortAnswers } from './short-setting.js';
+import { initClaudeCode } from './claude-code.js';
 
 const TOKEN_DEBOUNCE_MS = 150;
 const COPY_FEEDBACK_MS = 1400;
@@ -11,7 +13,8 @@ const $ = (id) => document.getElementById(id);
 const input = $('input');
 const optimizeBtn = $('optimize');
 const copyBtn = $('copy');
-let lastOptimized = '';
+let lastOptimized = '';   // what is shown and copied, with the short-answer line if it is on
+let lastRun = null;       // { original, optimized } from the optimizer alone
 let debounceId = null;
 let copyTimer = null;
 
@@ -42,14 +45,26 @@ function showSpelling(original) {
   $('spelling').hidden = !typos.length;
 }
 
+// The savings and shared counts always use the optimizer's text, without the added line.
+function showOutput() {
+  if (!lastRun) return;
+  const { text, note } = window.EcoShortAnswers.apply(lastRun.original, lastRun.optimized, $('short-toggle').checked);
+  lastOptimized = text;
+  $('output').textContent = text;
+  $('short-note').textContent = note;
+  $('short-note').hidden = !note;
+}
+shortAnswers($('short-toggle'), showOutput);
+initClaudeCode();
+
 async function onOptimize() {
   const original = input.value.trim();
   if (!original) return;
   optimizeBtn.disabled = true;
   try {
     const { optimized, savings: s } = await optimize(original);
-    lastOptimized = optimized;
-    $('output').textContent = optimized;
+    lastRun = { original, optimized };
+    showOutput();
     $('tok-before').textContent = s.originalTokens;
     $('tok-after').textContent = s.optimizedTokens;
     $('tok-saved').textContent = s.tokensSaved;

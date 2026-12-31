@@ -5,32 +5,13 @@ import path from 'node:path';
 import os from 'node:os';
 import readline from 'node:readline';
 
-// US dollars per million tokens: [new input, 5-minute cache write, 1-hour cache write, cache read, output].
-// Source: platform.claude.com/docs/en/about-claude/pricing, checked 2026-12-31.
-export const PRICES = {
-  'claude-fable-5-2': [8, 10, 16, 0.2, 40],
-  'claude-fable-5-1': [10, 12.5, 20, 0.25, 50],
-  'claude-fable-5': [10, 12.5, 20, 1, 50],
-  'claude-opus-5-6': [4, 5, 8, 0.2, 20],
-  'claude-opus-5-5': [4, 5, 8, 0.2, 20],
-  'claude-opus-5': [5, 6.25, 10, 0.5, 25],
-  'claude-opus-4-8': [5, 6.25, 10, 0.5, 25],
-  'claude-opus-4-7': [5, 6.25, 10, 0.5, 25],
-  'claude-opus-4-6': [5, 6.25, 10, 0.5, 25],
-  'claude-opus-4-5': [5, 6.25, 10, 0.5, 25],
-  'claude-sonnet-5-6': [2, 2.5, 4, 0.1, 10],
-  'claude-sonnet-5-5': [2, 2.5, 4, 0.1, 10],
-  'claude-sonnet-5': [2, 2.5, 4, 0.2, 10],
-  'claude-sonnet-4-6': [3, 3.75, 6, 0.3, 15],
-  'claude-haiku-5-5': [0.1, 0.125, 0.2, 0.01, 0.5],
-  'claude-haiku-4-5': [1, 1.25, 2, 0.1, 5],
-};
-const HAIKU_5_5_LONG = [0.5, 0.625, 1, 0.05, 2.5]; // prompts over 100,000 tokens
+// List prices. The desktop app compiles in the same file.
+const { models: PRICES, over_100k_prompt: LONG } = JSON.parse(fs.readFileSync(new URL('../prices.json', import.meta.url), 'utf8'));
 
 // Exact model, or the model plus a date or a [1m] tag. An unknown model gets no price, never a guess.
 export function priceFor(model, contextTokens = 0) {
   const id = String(model || '').replace(/\[.*\]$/, '').replace(/-\d{8}$/, '');
-  if (id === 'claude-haiku-5-5' && contextTokens > 100000) return HAIKU_5_5_LONG;
+  if (contextTokens > 100000 && Object.hasOwn(LONG, id)) return LONG[id];
   return Object.hasOwn(PRICES, id) ? PRICES[id] : null;
 }
 
