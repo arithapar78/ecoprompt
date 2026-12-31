@@ -16,7 +16,7 @@ function advise(original, mode = 'unknown') {
   const big = window.EcoTaskCheck.bigJob(original);
   if (big) return { kind: 'big', text: big };
   const simple = window.EcoLightTip.tip(original);
-  if (simple && mode === 'on') return { kind: 'thinking', watch: true, text: `Thinking is on, and this looks simple. Insert it, then switch thinking off before you send. That saves ${W.about(W.WH.thinking)} of water (estimate).` };
+  if (simple && mode === 'on') return { kind: 'thinking', watch: true, text: `Thinking is on, and this looks simple. Click Insert, then switch it off: saves ${W.about(W.WH.thinking)} of water (estimate).` };
   if (simple && mode !== 'off') return { kind: 'thinking', text: simple, button: 'I turned it off', done: `Counted: ${W.about(W.WH.thinking)} of water saved (estimate).` };
   const missing = window.EcoTaskCheck.missing(original);
   return missing ? { kind: 'missing', text: missing } : null;

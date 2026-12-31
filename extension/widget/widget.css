@@ -25,7 +25,7 @@ body.w { margin: 0; padding: 0; display: block; }
 
 .x { background: var(--eco-surface-2); border: 0; border-radius: 8px 2px 8px 2px; width: 24px; height: 24px; display: grid; place-items: center; color: var(--eco-text-2); cursor: pointer; }
 .x:hover { color: var(--eco-text-1); }
-.w-ta { flex: 1; resize: none; min-height: 56px; }
+.w-ta { flex: 1; resize: none; min-height: 50px; }
 .w-out { min-height: 0; overflow: auto; resize: none; max-height: 84px; }
 .result { display: flex; flex-direction: column; gap: 6px; }
 .r-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

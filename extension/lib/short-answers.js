@@ -9,7 +9,7 @@
 (function () {
 
 const LINE = 'Answer briefly. No intro or recap.';
-const ADDED = 'Asks for a shorter answer, which usually uses less energy (estimate).';
+const ADDED = 'Asks for a short answer, to use less energy (estimate).';
 
 // The user wants length or detail.
 const DETAIL = /\b(essays?|articles?|detail(s|ed)?|in[- ]depth|step[- ]by[- ]step|thorough(ly)?|comprehensive(ly)?|elaborate|long(er)?|full|complete(ly)?|everything|extensive(ly)?|deep dive|walk me through|report|chapters?|paragraphs?|pages?|tutorial|guide|lesson plan|expand|at least)\b/i;

@@ -119,16 +119,16 @@
 
   // ── Is thinking on? ────────────────────────────────────────────────────────
 
-  function thinkingMode() {
-    if (!field || !window.EcoThinkingMode.supports(location.hostname)) return 'unknown';
+  function thinkingMode(box = field) {
+    if (!box || !window.EcoThinkingMode.supports(location.hostname)) return 'unknown';
     // The box the text field sits in, buttons included; on some sites the model name is above it.
-    let area = field.closest('form') || field;
+    let area = box.closest('form') || box;
     for (let i = 0; i < 6 && area.parentElement && area.querySelectorAll('button').length < 3; i++) area = area.parentElement;
     const buttons = new Set([...area.querySelectorAll('button, [role="button"], [role="switch"], [role="slider"]'),
       ...document.querySelectorAll('button[data-testid*="model"], button[aria-label*="model" i], button[aria-label*="mode picker" i]')]);
     const controls = [];
     for (const el of [...buttons].slice(0, 60)) {
-      if (!el.getClientRects().length || el.contains(field)) continue;
+      if (!el.getClientRects().length || el.contains(box)) continue;
       const state = el.getAttribute('aria-pressed') ?? el.getAttribute('aria-checked');
       const pressed = state === 'true' ? true : state === 'false' ? false : null;
       for (const label of [el.getAttribute('aria-valuetext'), el.innerText, el.getAttribute('aria-label')]) if (label) controls.push({ label, pressed });
@@ -139,12 +139,12 @@
   // The user was told thinking is on. Look once a second, for two minutes at most, and count the
   // saving only if it really goes off.
   let watching = null;
-  function watchThinking(saving) {
+  function watchThinking(box, saving) {
     clearInterval(watching);
     const until = Date.now() + 120000;
     watching = setInterval(() => {
       if (Date.now() > until || !chrome.runtime?.id) return clearInterval(watching);
-      if (thinkingMode() !== 'off') return;
+      if (thinkingMode(box) !== 'off') return;
       clearInterval(watching);
       chrome.runtime.sendMessage({ type: 'SAVE_WATER', ...saving }).catch(() => {});
     }, 1000);
@@ -290,9 +290,10 @@
       if (m.type === 'insert' && !inserting) {
         inserting = true;
         let ok = false;
+        const box = field;
         try { ok = !!field && await writeField(field, m.text, m.replace); } catch (_) { /* reported below */ }
         inserting = false;
-        if (ok && m.watch) watchThinking(m.watch);
+        if (ok && m.watch) watchThinking(box, m.watch);
         if (port !== p) return;
         p.postMessage({ type: 'inserted', ok }); // it asks us to close once this is counted
       }
