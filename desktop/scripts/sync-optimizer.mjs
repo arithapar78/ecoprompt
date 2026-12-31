@@ -15,6 +15,11 @@ export const FILES = [
   'prompt-generator.js',
   'short-answers.js',
   'light-tip.js',
+  'local-answer.js',
+  'task-check.js',
+  'water-saved.js',
+  'advice.js',
+  'whats-new.js',
 ];
 
 const here = dirname(fileURLToPath(import.meta.url));

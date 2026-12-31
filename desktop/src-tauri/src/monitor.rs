@@ -149,6 +149,8 @@ fn take_sample(app: &AppHandle, mon: &Monitor, sys: &mut System, own_pid: Option
     // Total CPU the OS reports, in the same units as per-process % (100 = one core).
     let ncpu = sys.cpus().len().max(1) as f64;
     ai_apps::add_unattributed(&mut groups, util * ncpu * 100.0);
+    let ai_now = groups.iter().filter(|g| g.kind == Kind::Ai).map(|g| g.group.clone()).collect();
+    crate::water::check(app, ai_now);
     let total_cpu: f64 = groups.iter().map(|g| g.cpu).sum();
 
     let settings = crate::settings::load(&crate::settings_path(app));
