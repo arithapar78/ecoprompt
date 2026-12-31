@@ -10,6 +10,14 @@ async function ecoDigest(s) {
   return Array.from(new Uint8Array(buf).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** Something the user did that saves the AI work: { kind: Wh }. Numbers only. Never throws. */
+async function ecoSaveWater(original, savings) {
+  try {
+    const items = Object.entries(savings).filter(([, wh]) => wh > 0).map(([kind, wh]) => ({ kind, wh }));
+    if (items.length) await chrome.runtime.sendMessage({ type: 'SAVE_WATER', items, key: await ecoDigest(original) });
+  } catch (_) { /* never in the way */ }
+}
+
 /** source: 'app' with outcome 'optimized', or 'widget' with 'inserted' | 'copied'. Never throws. */
 async function ecoRecordUse({ original, optimized, source, outcome }) {
   try {

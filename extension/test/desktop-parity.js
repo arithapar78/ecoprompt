@@ -19,7 +19,7 @@ function check(ok, name, detail = '') {
 const squash = (s) => s.replace(/<!--[^]*?-->/g, '').replace(/\s+/g, ' ').trim();
 
 // 1. The optimizer: same files, byte for byte.
-for (const f of ['prompt-rules-db.js', 'token-counter.js', 'prompt-optimizer.js', 'prompt-generator.js', 'short-answers.js', 'light-tip.js']) {
+for (const f of ['prompt-rules-db.js', 'token-counter.js', 'prompt-optimizer.js', 'prompt-generator.js', 'short-answers.js', 'light-tip.js', 'local-answer.js', 'task-check.js', 'water-saved.js', 'advice.js', 'whats-new.js']) {
   check(ext(`lib/${f}`) === desk(`vendor/optimizer/${f}`), `optimizer file ${f} is identical`, 'commit it, then run `npm run sync:optimizer` in desktop/');
 }
 
@@ -27,6 +27,10 @@ for (const f of ['prompt-rules-db.js', 'token-counter.js', 'prompt-optimizer.js'
 const between = (s, a, b) => { const i = s.indexOf(a); return i < 0 ? `missing: ${a}` : s.slice(i, s.indexOf(b, i)); };
 const optimizer = (s) => squash(between(s, '<div class="panes">', '<!-- ───────── Energy'));
 check(optimizer(ext('app/index.html')) === optimizer(desk('index.html')), 'optimizer screen markup is the same');
+for (const [name, a, b] of [['About page', '<!-- ───────── About', '<!-- end About'], ['What\'s new window', '<dialog id="whats-new"', '</dialog>'], ['Water saved card', '<section class="card" id="water-card">', '</section>']]) {
+  // Links only in the extension: the desktop window cannot open web pages.
+  check(squash(between(ext('app/index.html'), a, b).replace(/<\/?a\b[^>]*>/g, '')) === squash(between(desk('index.html'), a, b)), `${name} markup is the same`);
+}
 const panel = (s) => squash(between(s, '<header class="p-head">', '</section>')).replace(/src="[^"]*logo\.svg"/, 'src="logo.svg"');
 check(panel(ext('widget/widget.html')) === panel(desk('widget.html')), 'widget panel markup is the same');
 check(squash(ext('assets/logo.svg')) === squash(desk('logo.svg')), 'logo.svg is the same');

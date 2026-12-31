@@ -3,7 +3,7 @@
 // an opaque hash used to count the same optimized text once.
 const invoke = (...a) => window.__TAURI__.core.invoke(...a);
 
-async function digest(s) {
+export async function digest(s) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s));
   return Array.from(new Uint8Array(buf).slice(0, 12), (b) => b.toString(16).padStart(2, '0')).join('');
 }

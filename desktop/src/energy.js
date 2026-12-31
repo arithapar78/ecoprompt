@@ -285,7 +285,7 @@ export function initEnergy() {
   window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', scheduleChart);
 
   // Tabs: Optimizer, Energy, and Settings (gear, top right)
-  const tabs = [['tab-optimizer', 'view-optimizer'], ['tab-energy', 'view-energy'], ['tab-settings', 'view-settings']];
+  const tabs = [['tab-optimizer', 'view-optimizer'], ['tab-energy', 'view-energy'], ['tab-about', 'view-about'], ['tab-settings', 'view-settings']];
   function select(id) {
     for (const [t, v] of tabs) {
       const on = t === id;

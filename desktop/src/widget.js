@@ -4,6 +4,7 @@ import { optimize } from './engine.js';
 import { recordUse } from './telemetry.js';
 import { showSavings } from './footprint.js';
 import { shortAnswers } from './short-setting.js';
+import { saveWater, showAdvice } from './water.js';
 
 const $ = (id) => document.getElementById(id);
 const tauri = window.__TAURI__;
@@ -23,6 +24,7 @@ let optimized = '';        // the optimizer's text: savings and counts use this
 let output = '';           // what is shown, copied and inserted
 let inputAtOptimize = '';
 let tokTimer = null;
+let shortAdded = false;    // the short-answer line is in `output`
 let tooLong = false;       // the text box held more than the widget will load
 
 const TOO_LONG = 'That text box is too long to load (over 20,000 characters). Paste the part you want to shorten.';
@@ -67,7 +69,8 @@ $('w-input').addEventListener('input', () => {
 
 function showOutput() {
   if (!optimized) return;
-  const { text, note } = window.EcoShortAnswers.apply(inputAtOptimize, optimized, $('w-short').checked);
+  const { text, note, added } = window.EcoShortAnswers.apply(inputAtOptimize, optimized, $('w-short').value);
+  shortAdded = added;
   output = text;
   $('w-out').textContent = text;
   $('w-short-note').textContent = note;
@@ -84,7 +87,7 @@ async function onOptimize() {
     optimized = out;
     inputAtOptimize = $('w-input').value;
     showOutput();
-    window.EcoLightTip.show($('w-light-tip'), inputAtOptimize);
+    showAdvice($('w-advice'), original);
     $('w-stat').textContent = s.tokensSaved > 0
       ? `−${s.tokensSaved} tokens · ${s.percentReduction}% shorter`
       : 'Already lean';
@@ -98,6 +101,11 @@ async function onOptimize() {
   }
 }
 
+const countWater = () => saveWater(inputAtOptimize.trim(), {
+  trim: window.EcoPromptOptimizer.calculateSavings(inputAtOptimize.trim(), optimized).energySavedWh,
+  short: shortAdded ? window.EcoWater.WH.short : 0,
+});
+
 async function onInsert() {
   if (!optimized) return;
   $('w-insert').disabled = true;
@@ -107,6 +115,7 @@ async function onInsert() {
     if (TRAY) say(how === 'inserted' ? 'Inserted.' : 'Copied. Paste where you want it.');
     // Counts only, and only sent if the user opted in (Rust decides).
     recordUse({ original: inputAtOptimize.trim(), optimized, source: TRAY ? 'menubar' : 'widget', outcome: how });
+    countWater();
   } catch (err) {
     say(String(err), true);
     $('w-insert').disabled = false;
@@ -134,7 +143,7 @@ $('w-opt').addEventListener('click', onOptimize);
 $('w-insert').addEventListener('click', onInsert);
 $('w-copy').addEventListener('click', async () => {
   if (!optimized) return;
-  try { await navigator.clipboard.writeText(output); say('Copied.'); }
+  try { await navigator.clipboard.writeText(output); say('Copied.'); countWater(); }
   catch (_) { say('Could not copy. Use Insert instead.', true); }
 });
 

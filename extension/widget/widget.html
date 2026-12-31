@@ -23,7 +23,12 @@
 
     <button id="w-grab" class="ghost" type="button">Add the text from my text box &amp; optimize</button>
     <textarea id="w-input" class="textarea w-ta" placeholder="Type or paste your prompt…" spellcheck="false"></textarea>
-    <label class="check"><input id="w-short" type="checkbox" /> <span>Ask for short answers</span></label>
+    <label class="check">Short answers
+      <select id="w-short" class="pick">
+        <option value="simple">for simple questions</option>
+        <option value="always">always</option>
+        <option value="never">never</option>
+      </select></label>
     <button id="w-opt" class="btn" type="button">Optimize <kbd id="w-kbd">⌘↵</kbd></button>
 
     <div id="w-result" class="result" hidden>
@@ -31,7 +36,7 @@
       <div class="eco-trim" id="w-trim" aria-hidden="true"></div>
       <p class="saved-note" id="w-saved" hidden><b></b><span></span></p>
       <p class="muted short-note" id="w-short-note" hidden></p>
-      <p class="muted short-note" id="w-light-tip" hidden></p>
+      <div class="advice" id="w-advice" hidden><span></span><button class="ghost" type="button" hidden></button></div>
       <div class="r-row">
         <span id="w-stat" class="saved"></span>
         <span class="r-actions">
@@ -49,6 +54,10 @@
   <script src="../lib/prompt-generator.js"></script>
   <script src="../lib/short-answers.js"></script>
   <script src="../lib/light-tip.js"></script>
+  <script src="../lib/local-answer.js"></script>
+  <script src="../lib/task-check.js"></script>
+  <script src="../lib/water-saved.js"></script>
+  <script src="../lib/advice.js"></script>
   <script src="../lib/footprint.js"></script>
   <script src="../lib/record-use.js"></script>
   <script src="../lib/consent.js"></script>

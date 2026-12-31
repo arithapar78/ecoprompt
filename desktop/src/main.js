@@ -5,6 +5,8 @@ import { initDebug } from './debug.js';
 import { recordUse } from './telemetry.js';
 import { shortAnswers } from './short-setting.js';
 import { initClaudeCode } from './claude-code.js';
+import { initWater, saveWater, showAdvice } from './water.js';
+import { initWhatsNew } from './whats-new.js';
 
 const TOKEN_DEBOUNCE_MS = 150;
 const COPY_FEEDBACK_MS = 1400;
@@ -15,6 +17,7 @@ const optimizeBtn = $('optimize');
 const copyBtn = $('copy');
 let lastOptimized = '';   // what is shown and copied, with the short-answer line if it is on
 let lastRun = null;       // { original, optimized } from the optimizer alone
+let shortAdded = false;   // the short-answer line is in lastOptimized
 let debounceId = null;
 let copyTimer = null;
 
@@ -48,7 +51,8 @@ function showSpelling(original) {
 // The savings and shared counts always use the optimizer's text, without the added line.
 function showOutput() {
   if (!lastRun) return;
-  const { text, note } = window.EcoShortAnswers.apply(lastRun.original, lastRun.optimized, $('short-toggle').checked);
+  const { text, note, added } = window.EcoShortAnswers.apply(lastRun.original, lastRun.optimized, $('short-toggle').value);
+  shortAdded = added;
   lastOptimized = text;
   $('output').textContent = text;
   $('short-note').textContent = note;
@@ -56,6 +60,8 @@ function showOutput() {
 }
 shortAnswers($('short-toggle'), showOutput);
 initClaudeCode();
+initWater();
+const whatsNew = initWhatsNew();
 
 async function onOptimize() {
   const original = input.value.trim();
@@ -78,10 +84,11 @@ async function onOptimize() {
     $('co2').textContent = f.co2;
     showSavings($('saved-note'), s);
     showSpelling(original);
-  window.EcoLightTip.show($('light-tip'), original);
+    showAdvice($('advice'), original);
     $('result').classList.remove('hidden');
     // Counts only, and only sent if the user opted in (Rust decides).
     recordUse({ original, optimized, source: 'app', outcome: 'optimized' });
+    saveWater(original, { trim: s.energySavedWh });
   } finally {
     optimizeBtn.disabled = false;
   }
@@ -93,6 +100,7 @@ window.addEventListener('keydown', (e) => {
 
 copyBtn.addEventListener('click', async () => {
   if (!lastOptimized) return;
+  if (shortAdded) saveWater(lastRun.original, { short: window.EcoWater.WH.short });
   try { await navigator.clipboard.writeText(lastOptimized); }
   catch (_) { /* Phase 2 moves clipboard to the Tauri plugin */ }
   copyBtn.textContent = 'Copied';
@@ -359,7 +367,10 @@ if (tauri) {
     shareStatus.textContent = st.consent === true ? `Sharing is on. ${st.queueLen} waiting to send.` : st.consent === false ? 'Sharing is off. Nothing is queued or sent.' : 'Not chosen yet. Nothing is queued or sent.';
     // Asked once: closes for good as soon as there is an answer, given here or in Settings.
     if (st.consent == null) { if (!shareAsk.open) shareAsk.showModal(); }
-    else if (shareAsk.open) shareAsk.close();
+    else {
+      if (shareAsk.open) shareAsk.close();
+      whatsNew();
+    }
     shareTotals.textContent = `Your total so far (an estimate, from prompts you optimized here or inserted): ${st.totalTokensSaved.toLocaleString()} tokens saved across ${st.totalInserts.toLocaleString()} prompts.`;
   }
   shareToggle.addEventListener('change', async () => {

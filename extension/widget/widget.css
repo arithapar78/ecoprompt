@@ -25,7 +25,7 @@ body.w { margin: 0; padding: 0; display: block; }
 
 .x { background: var(--eco-surface-2); border: 0; border-radius: 8px 2px 8px 2px; width: 24px; height: 24px; display: grid; place-items: center; color: var(--eco-text-2); cursor: pointer; }
 .x:hover { color: var(--eco-text-1); }
-.w-ta { flex: 1; resize: none; min-height: 56px; }
+.w-ta { flex: 1; resize: none; min-height: 50px; }
 .w-out { min-height: 0; overflow: auto; resize: none; max-height: 84px; }
 .result { display: flex; flex-direction: column; gap: 6px; }
 .r-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -35,6 +35,9 @@ body.w { margin: 0; padding: 0; display: block; }
 .panel .saved-note span { font-size: 12px; }
 .panel .short-note { margin: 0; font-size: 12px; line-height: 1.35; }
 .panel .check { font-size: 12px; }
+.panel .advice { font-size: 12px; line-height: 1.3; padding: 6px 10px; gap: 8px; }
+.panel .advice .ghost { font-size: 12px; padding: 4px 10px; }
+.panel .pick { font-size: 12px; padding: 1px 4px; }
 .panel .msg { min-height: 1.2em; font-size: 12px; line-height: 1.35; }
 
 /* ── New look: states and pieces the old sheet did not have ── */

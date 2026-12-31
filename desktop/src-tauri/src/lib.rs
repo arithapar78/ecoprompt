@@ -10,6 +10,7 @@ mod panel;
 mod quick;
 mod settings;
 mod telemetry;
+mod water;
 mod widget;
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -709,6 +710,10 @@ pub fn run() {
             telemetry::telemetry_record,
             telemetry::telemetry_set_consent,
             telemetry::telemetry_reset_id,
+            water::water_save,
+            water::water_total,
+            water::water_note,
+            water::set_water_notes,
             set_hide_dock,
             set_theme,
             get_energy_snapshot,
@@ -764,6 +769,7 @@ pub fn run() {
             let data_dir = handle.path().app_data_dir().unwrap_or_else(|_| std::env::temp_dir().join("ecoprompt"));
             app.manage(monitor::Monitor::new(&data_dir));
             app.manage(telemetry::Telemetry::new(&data_dir));
+            app.manage(water::Water::new(&data_dir));
             telemetry::spawn_retry_loop(handle.clone());
             spawn_weekly_update_check(handle.clone());
             monitor::spawn(handle.clone());

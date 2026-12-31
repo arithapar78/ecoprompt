@@ -5,11 +5,11 @@
 // Long "thinking" uses about 13 times the energy of a standard answer (0.31 against 3.91 Wh in
 // one published estimate: devsustainability.com/p/energy-use-of-ai-inference-estimates).
 // A wrong tip costs a second try, so it shows only for short questions of a known simple kind,
-// and never for health, law, money or safety. It never changes the prompt, is not counted in
-// the savings, and does not know which model is in use. The prompt is not saved, logged or sent.
+// and never for health, law, money or safety. It never changes the prompt. lib/advice.js
+// decides when to show it. The prompt is not saved, logged or sent.
 (function () {
 
-const TIP = 'Looks simple. Try the fast model with thinking off: thinking can use over 10 times the energy (estimate).';
+const TIP = 'Looks simple. Use the fast model with thinking off: thinking can use over 10 times the energy (estimate).';
 const MAX_WORDS = 20;
 
 const POLITE = /^(hi|hello|hey|please|thanks|quick question|(can|could|would|will) you|do you know|i (want|need|would like) to know|i was wondering|tell me|explain( to me)?|kindly)\b[\s,.!:]*(there\b[\s,.!:]*)?/i;
@@ -32,11 +32,8 @@ function tip(original) {
   return TIP;
 }
 
-/** Show or hide the tip in `el`. */
-function show(el, original) {
-  el.textContent = tip(original);
-  el.hidden = !el.textContent;
-}
+/** A short, plain question that a fast model answers well. */
+const isSimple = (original) => tip(original) !== '';
 
-window.EcoLightTip = { TIP, tip, show };
+window.EcoLightTip = { TIP, tip, isSimple };
 })();

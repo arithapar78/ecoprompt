@@ -10,7 +10,8 @@ import assert from 'node:assert/strict';
 const here = dirname(fileURLToPath(import.meta.url));
 const ORIG = join(here, '..', '..', 'extension', 'lib');
 const VEND = join(here, '..', 'src', 'vendor', 'optimizer');
-const FILES = ['prompt-rules-db.js', 'token-counter.js', 'prompt-optimizer.js', 'prompt-generator.js', 'short-answers.js', 'light-tip.js'];
+// Every vendored file, in load order (importing the sync script would run it).
+const FILES = Object.keys(JSON.parse(readFileSync(join(VEND, 'SYNC.json'), 'utf8')).sha256);
 
 function load(dir) {
   const sandbox = { window: {}, console };
