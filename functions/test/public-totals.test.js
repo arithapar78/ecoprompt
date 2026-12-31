@@ -64,7 +64,7 @@ test("returns combined numbers without a key, and only groups of 3 people or mor
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.body, {
     prompts: 11, originalTokens: 1300, tokensSaved: 500,
-    estimatedEnergyWhSaved: 0.5, estimatedWaterMlSaved: 0.9,
+    estimatedEnergyWhSaved: 0.0075, estimatedWaterMlSaved: 0.0135,
     minPeople: 3,
     days: [{ name: "2026-12-24", prompts: 3, tokensSaved: 30 }],
     months: [{ name: "2026-12", prompts: 7, tokensSaved: 400 }],

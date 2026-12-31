@@ -57,6 +57,7 @@ This is a Manifest V3 Chrome extension with no external dependencies or bundler.
 - History entry shape: `{ ts: number, watts: number, site: string|null }`
 - `energyPerQuery` values are in **Wh** (watt-hours), not watts
 - `SAMPLE_INTERVAL_S` = 30 in `lib/storage.js` — **must match** the content script's `REPORT_PERIOD_MS`, since it converts a watt sample into Wh
+- `WH_PER_TOKEN` = 0.000015 in `lib/prompt-optimizer.js` — energy for the AI to **read** one token, because EcoPrompt cuts prompts, not answers. `functions/stats.js` repeats it (tested). A rough estimate; sources are in the comment above it
 - `MAX_SANE_WATTS` = 2000 — readings above this are dropped
 
 ### Sampling (content script)

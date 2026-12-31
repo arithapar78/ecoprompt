@@ -23,7 +23,16 @@
 'use strict';
 
 // ── Energy/water/CO2 constants ─────────────────────────────────────────────────
-const WH_PER_TOKEN         = 0.001;
+// Energy for the AI to READ one prompt token. EcoPrompt only cuts tokens the AI reads, never
+// ones it writes, and a written token costs far more. A rough estimate, not a measurement:
+//   2.33 Wh for a request with 1,000 tokens in and 1,000 out (GPT-5 in ai-energy-database.js,
+//   arXiv 2505.09598), so about 0.0023 Wh per written token, divided by 150.
+// 150 is the low end of the 150 to 850 times measured in arXiv 2610.19819. Other lab data
+// (arXiv 2608.28044) suggests it can be near 30. All of it is from small models, so the true
+// figure could be several times higher or lower.
+// Was 0.001 until 2026-12-31, which is about right for a written token.
+// functions/stats.js keeps the same number (tested).
+const WH_PER_TOKEN         = 0.000015;
 const LITERS_WATER_PER_KWH = 1.8;
 const G_CO2_PER_KWH        = 386;
 const KWH_PER_WH           = 0.001;
