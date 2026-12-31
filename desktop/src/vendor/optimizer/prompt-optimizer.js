@@ -648,6 +648,35 @@ function keepsMeaning(text, at, w) {
   return LINKING.has((prev || '').toLowerCase()) && !/^\s+[a-z§]/i.test(after.replace(/^\s+(?:and|or|but|for|to|than|in|on|at|as|when|if|because)\b/i, '.'));
 }
 
+// "Is coffee good for you?", "why is sleep important": here the adjective is the answer or the
+// question, so cutting it leaves "Coffee you?". It says something when no noun follows it and
+// the sentence has a verb such as "is" or "makes". Marked with a \u0003 behind it before "for" and "to" go,
+// because "good for you" and "good coffee" look the same without them.
+const SAYS = /(?:\b(?:is|are|was|were|am|be|been|being|looks?|looking|looked|feels?|felt|sounds?|seems?|seemed|makes?|made|making|finds?|found|considers?|considered|becomes?|became|stays?|keeps?|gets?|got)\b|\w['’](?:s|re|t)\b)/i;
+const NO_NOUN = words(`for to in on at as when if because than about with of from by during while so that which who whom whose
+  before after since until unless among between against without within over under through across what why how where whether
+  a an the my your our their his her its this these those i you we they he she it is are was were do does did can could should
+  would will and or but not enough today now then compared vs`);
+function noNounAfter(rest) {
+  const r = rest.replace(/^[ \t]+/, '');
+  if (!r || /^[.?!;:)\n\u201d"]/.test(r)) return true;
+  const join = r.match(/^(?:,[ \t]*(?:and |or |but )?|(?:and|or|but) )/i);
+  const [, w, after] = r.slice(join ? join[0].length : 0).match(/^([\w'’-]*)([\s\S]*)$/);
+  if (!w) return !/^§/.test(r.slice(join ? join[0].length : 0)); // "good §P1§" is code or a number
+  if (NO_NOUN.has(w.toLowerCase())) return true;
+  if (!join) return false;
+  // "engaging, creative story" has a noun at the end; "safe and effective for dogs" has none.
+  return noNounAfter(after);
+}
+let qualityRe = null;
+function markQuality(text, segs) {
+  qualityRe ||= new RegExp(`(?<![\\w§/\\\\-])(?:${[...QUALITY].filter((w) => !/ly$|^(?:often|yet|too|again|right)$/.test(w)).sort((a, b) => b.length - a.length).join('|')})(?![\\w§/\\\\]|-\\w|['’][a-z])`, 'gi');
+  return text.replace(qualityRe, (w, at, all) => (
+    // "a creative job or a stable one": the choice is between the adjectives
+    /^ [\w'’-]+ or (?:an?|the) /i.test(all.slice(at + w.length)) || /\bor (?:an?|the) $/i.test(all.slice(0, at))
+    || SAYS.test(sentenceBefore(all, at)) && noNounAfter(all.slice(at + w.length).replace(/^ §P(\d+)§/, (m, i) => (segs[+i] === 'vs' ? ' vs' : m))) ? `${w}\u0003` : w));
+}
+
 let fillerRe = null;
 function deleteFillers(text) {
   if (!fillerRe) {
@@ -656,13 +685,13 @@ function deleteFillers(text) {
       // Contractible pronouns consume their contraction suffix so no "'s" is orphaned.
       return CONTRACTIBLE.has(f) ? `${esc}(?:${CONTRACTION_SUFFIX})?` : esc;
     });
-    fillerRe = new RegExp(`(?<![\\w§/\\\\-])(?:${parts.join('|')})(?![\\w§/\\\\]|-\\w|['’][a-z])`, 'gi');
+    fillerRe = new RegExp(`(?<![\\w§/\\\\-])(?:${parts.join('|')})(?![\\w§/\\\\\\u0003]|-\\w|['’][a-z])`, 'gi');
   }
   // "robust, simple" → "simple": an adjective that goes takes its comma along.
   return text.replace(fillerRe, (w, at, all) => {
     if (keepsMeaning(all, at, w)) return w;
     return QUALITY.has(w.toLowerCase()) && !/ly$/i.test(w) && all[at + w.length] === ',' && /[a-z§]\s$/i.test(all.slice(0, at)) ? '\u0001' : ' ';
-  }).replace(/\u0001,/g, ' ');
+  }).replace(/\u0001,/g, ' ').replace(/\u0003/g, '');
 }
 
 // ── Apply structural compression rules (from prompt-rules-db.js) ──────────────
@@ -717,6 +746,7 @@ function optimizePrompt(text) {
   out = applySwaps(out, segs);                        // 5. phrases: shorter, symbol, or gone
   out = applyCompressionRules(out);                   // 6. structural compression
   out = applyMath(out, segs);                         // 7. numbers and comparisons
+  out = markQuality(out, segs);                       //    adjectives that carry the meaning
   out = trimGrammar(out);                             // 8. and, for, is, that
   out = deleteFillers(out);                           // 9. filler words
   out = applySwaps(out, segs);                        //    phrases the passes above brought together
