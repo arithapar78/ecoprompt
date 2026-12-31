@@ -14,16 +14,18 @@ assert.deepEqual(powerComparison(10), {
 });
 assert.equal(powerComparison(6).bulbs, 'Like 1 LED bulb left on');
 
-const saved = (tokens) => savingsComparison({ energySavedWh: tokens * 0.001, waterSavedLiters: tokens * 1.8e-6 });
+const WH_PER_TOKEN = Number(vendored.match(/WH_PER_TOKEN\s*=\s*([\d.]+)/)[1]);
+assert.equal(WH_PER_TOKEN, 0.000015); // a token the AI reads, not one it writes
+const saved = (tokens) => savingsComparison({ energySavedWh: tokens * WH_PER_TOKEN, waterSavedLiters: tokens * WH_PER_TOKEN * 0.0018 });
 assert.equal(saved(0), null);
-// 1 token = 0.001 Wh = 0.6 s of a 6 W bulb, 0.0018 mL.
+// Tiny numbers stay plain decimals: no exponent, and not rounded up to look bigger.
 assert.deepEqual(saved(1), {
-  headline: 'You saved 0.001 Wh of electricity and 0.0018 mL of water',
+  headline: 'You saved 0.000015 Wh of electricity and 0.000027 mL of water',
   detail: 'Estimate: under a second of LED light, under 1 water drop',
 });
 assert.deepEqual(saved(30), {
-  headline: 'You saved 0.03 Wh of electricity and 0.054 mL of water',
-  detail: 'Estimate: 18 seconds of LED light, about 1 water drop',
+  headline: 'You saved 0.00045 Wh of electricity and 0.00081 mL of water',
+  detail: 'Estimate: under a second of LED light, under 1 water drop',
 });
-assert.equal(saved(1000).detail, 'Estimate: 10 minutes of LED light, about 36 water drops');
+assert.equal(saved(100000).detail, 'Estimate: 15 minutes of LED light, about 54 water drops');
 console.log('footprint OK: comparisons match the optimizer figures');
