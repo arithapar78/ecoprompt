@@ -251,6 +251,7 @@ kbd { font: inherit; font-weight: 500; opacity: .7; margin-left: 6px; }
 .ask-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 
 /* ── Advice, water saved, About and What's new ───────────────── */
+.check:has(.pick) { align-items: center; }
 .pick { font: inherit; font-weight: 700; color: var(--eco-text-1); background: var(--eco-surface-2); border: 1px solid var(--eco-border); border-radius: 8px 2px 8px 2px; padding: 3px 6px; }
 .advice { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.4; background: var(--eco-accent-soft); border-radius: var(--eco-radius-sm); }
 .advice[hidden] { display: none; }
