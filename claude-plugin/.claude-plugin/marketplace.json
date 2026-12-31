@@ -1,0 +1,8 @@
+{
+  "name": "learntav",
+  "description": "EcoPrompt for Claude Code, by LearnTAV",
+  "owner": { "name": "LearnTAV" },
+  "plugins": [
+    { "name": "ecoprompt", "source": "./", "description": "Shorter answers, a warning when a chat gets expensive, and a receipt." }
+  ]
+}

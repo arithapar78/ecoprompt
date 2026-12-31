@@ -30,11 +30,17 @@ jobs:
       - name: Extension optimizer test
         run: node extension/test/optimizer-test.js
 
+      - name: Short answers test
+        run: node extension/test/short-answers.js
+
       - name: Extension sampling test
         run: node extension/test/sampling-fidelity.js
 
       - name: Extension matches the desktop app
         run: node extension/test/desktop-parity.js
+
+      - name: Claude Code plugin tests
+        run: node --test claude-plugin/test/plugin.test.mjs
 
       - name: Desktop tests
         working-directory: desktop
