@@ -37,6 +37,7 @@ This is a Manifest V3 Chrome extension with no external dependencies or bundler.
 | `lib/storage.js` | `appendWatts` / `readHistory` / `clearHistory` against `chrome.storage.local` |
 | `lib/consent.js` | The two questions asked once (energy estimates, sharing counts), the answers, and `ECO_SHARE_QUESTION`. Sending more, or more often, needs a higher number, which asks everyone again. `ecoPromptEnergy` must be `true` before anything about the user's pages is measured or kept (checked by the content script and the service worker; the Chrome Web Store requires it): never set it from code |
 | `lib/short-answers.js` | "Ask for short answers" (asked for by Ari, 2026-12-30): adds one line to the optimized prompt, off by default (`ecoPromptShortAnswers`; desktop: `localStorage`). Kept out of `optimizePrompt()`, the savings and the shared counts. Skips code, writing, detail, already-short and non-English prompts. Not used by the desktop hotkey. Test: `test/short-answers.js` |
+| `lib/light-tip.js` | The lighter model tip (asked for by Ari, 2026-12-31): one line under the result when a prompt is clearly simple. Never changes the prompt, the savings or the counts. When unsure, hide it: a wrong tip costs a second try. Never for health, law, money or safety. Not used by the desktop hotkey. Test: `test/light-tip.js` |
 | `lib/record-use.js` | Passes the numbers of an Optimize or widget Insert to the service worker. No text |
 | `lib/footprint.js` | Everyday comparisons; classic-script copy of `desktop/src/footprint.js` |
 | `lib/theme.js` | Light, dark or match the computer; marks the popup |
@@ -114,7 +115,7 @@ CI=true npm run tauri build -- --target universal-apple-darwin   # Mac .dmg (CI=
 |---|---|
 | `desktop/src/` | Plain HTML/CSS/JS, no framework or bundler. `engine.js` is the single optimizer interface (`engine: 'rules'` today; the seam for a future `'local-llm'`) |
 | `desktop/src/footprint.js` | Everyday comparisons (LED bulbs, gallons, drops) for live power and for what each optimize saved, in the app and the widget. Its water figure must match the vendored optimizer (tested) |
-| `desktop/src/vendor/optimizer/` | **Vendored copy** of `extension/lib/{prompt-rules-db,token-counter,prompt-optimizer,prompt-generator,short-answers}.js`. Never edit by hand |
+| `desktop/src/vendor/optimizer/` | **Vendored copy** of `extension/lib/{prompt-rules-db,token-counter,prompt-optimizer,prompt-generator,short-answers,light-tip}.js`. Never edit by hand |
 | `desktop/src-tauri/src/energy_model.rs` | **Every energy constant and the formulas.** Estimate only; `SAMPLE_INTERVAL_S` (30) must match the extension's `REPORT_PERIOD_MS`. Laptop defaults (5 W idle, 32 W max) are calibrated on one MacBook; method, data and limits in `desktop/docs/ENERGY-CALIBRATION.md`, re-runnable with `desktop/scripts/calibrate-energy.sh` |
 | `desktop/src-tauri/src/ai_apps.rs` | Process name to group table (exact match on normalized name; Mac helper processes roll up) |
 | `desktop/src-tauri/src/monitor.rs` | 30 s sampler (CPU + processes only), battery cross-check (Mac laptops on battery: `SystemLoad` from `ioreg`, because `InstantAmperage` reads 0 under load), raw samples for the debug panel |

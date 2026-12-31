@@ -122,6 +122,7 @@ function onOptimize() {
   $('co2').textContent = f.co2;
   EcoFootprint.showSavings($('saved-note'), s);
   showSpelling(original);
+  window.EcoLightTip.show($('light-tip'), original);
   $('result').classList.remove('hidden');
   ecoRecordUse({ original, optimized, source: 'app', outcome: 'optimized' });
 }
