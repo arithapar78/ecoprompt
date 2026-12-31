@@ -28,7 +28,8 @@ const between = (s, a, b) => { const i = s.indexOf(a); return i < 0 ? `missing: 
 const optimizer = (s) => squash(between(s, '<div class="panes">', '<!-- ───────── Energy'));
 check(optimizer(ext('app/index.html')) === optimizer(desk('index.html')), 'optimizer screen markup is the same');
 for (const [name, a, b] of [['About page', '<!-- ───────── About', '<!-- end About'], ['What\'s new window', '<dialog id="whats-new"', '</dialog>'], ['Water saved card', '<section class="card" id="water-card">', '</section>']]) {
-  check(squash(between(ext('app/index.html'), a, b)) === squash(between(desk('index.html'), a, b)), `${name} markup is the same`);
+  // Links only in the extension: the desktop window cannot open web pages.
+  check(squash(between(ext('app/index.html'), a, b).replace(/<\/?a\b[^>]*>/g, '')) === squash(between(desk('index.html'), a, b)), `${name} markup is the same`);
 }
 const panel = (s) => squash(between(s, '<header class="p-head">', '</section>')).replace(/src="[^"]*logo\.svg"/, 'src="logo.svg"');
 check(panel(ext('widget/widget.html')) === panel(desk('widget.html')), 'widget panel markup is the same');
