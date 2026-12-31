@@ -30,6 +30,9 @@ jobs:
       - name: Extension optimizer test
         run: node extension/test/optimizer-test.js
 
+      - name: Short answers test
+        run: node extension/test/short-answers.js
+
       - name: Extension sampling test
         run: node extension/test/sampling-fidelity.js
 

@@ -36,6 +36,7 @@ This is a Manifest V3 Chrome extension with no external dependencies or bundler.
 | `lib/ai-energy-database.js` | AI site detection patterns + `AIEnergyManager` class |
 | `lib/storage.js` | `appendWatts` / `readHistory` / `clearHistory` against `chrome.storage.local` |
 | `lib/consent.js` | The two questions asked once (energy estimates, sharing counts), the answers, and `ECO_SHARE_QUESTION`. Sending more, or more often, needs a higher number, which asks everyone again. `ecoPromptEnergy` must be `true` before anything about the user's pages is measured or kept (checked by the content script and the service worker; the Chrome Web Store requires it): never set it from code |
+| `lib/short-answers.js` | "Ask for short answers" (asked for by Ari, 2026-12-30): adds one line to the optimized prompt, off by default (`ecoPromptShortAnswers`; desktop: `localStorage`). Kept out of `optimizePrompt()`, the savings and the shared counts. Skips code, writing, detail, already-short and non-English prompts. Not used by the desktop hotkey. Test: `test/short-answers.js` |
 | `lib/record-use.js` | Passes the numbers of an Optimize or widget Insert to the service worker. No text |
 | `lib/footprint.js` | Everyday comparisons; classic-script copy of `desktop/src/footprint.js` |
 | `lib/theme.js` | Light, dark or match the computer; marks the popup |
@@ -113,7 +114,7 @@ CI=true npm run tauri build -- --target universal-apple-darwin   # Mac .dmg (CI=
 |---|---|
 | `desktop/src/` | Plain HTML/CSS/JS, no framework or bundler. `engine.js` is the single optimizer interface (`engine: 'rules'` today; the seam for a future `'local-llm'`) |
 | `desktop/src/footprint.js` | Everyday comparisons (LED bulbs, gallons, drops) for live power and for what each optimize saved, in the app and the widget. Its water figure must match the vendored optimizer (tested) |
-| `desktop/src/vendor/optimizer/` | **Vendored copy** of `extension/lib/{prompt-rules-db,token-counter,prompt-optimizer,prompt-generator}.js`. Never edit by hand |
+| `desktop/src/vendor/optimizer/` | **Vendored copy** of `extension/lib/{prompt-rules-db,token-counter,prompt-optimizer,prompt-generator,short-answers}.js`. Never edit by hand |
 | `desktop/src-tauri/src/energy_model.rs` | **Every energy constant and the formulas.** Estimate only; `SAMPLE_INTERVAL_S` (30) must match the extension's `REPORT_PERIOD_MS`. Laptop defaults (5 W idle, 32 W max) are calibrated on one MacBook; method, data and limits in `desktop/docs/ENERGY-CALIBRATION.md`, re-runnable with `desktop/scripts/calibrate-energy.sh` |
 | `desktop/src-tauri/src/ai_apps.rs` | Process name to group table (exact match on normalized name; Mac helper processes roll up) |
 | `desktop/src-tauri/src/monitor.rs` | 30 s sampler (CPU + processes only), battery cross-check (Mac laptops on battery: `SystemLoad` from `ioreg`, because `InstantAmperage` reads 0 under load), raw samples for the debug panel |
@@ -122,6 +123,7 @@ CI=true npm run tauri build -- --target universal-apple-darwin   # Mac .dmg (CI=
 | `desktop/src-tauri/src/widget/` | Floating widget: `mod.rs` (state, poller thread, geometry + tests, commands), `mac.rs` (Accessibility API), `win.rs` (UI Automation; compile-checked only, untested on a real Windows machine). Front end: `src/widget.html/js/css`. Test hook: `ECOPROMPT_WIDGET_RECT="x,y,w,h"` fakes a focused field (add `ECOPROMPT_WIDGET_AUTOOPEN=1` to open the panel) |
 | `desktop/src-tauri/src/panel.rs` | Menu bar / tray optimizer panel: one window created at startup, tray left-click toggles it under/beside the icon (geometry in physical px, unit tested), second global shortcut, records the frontmost app PID before showing, Insert via `widget::insert_into` |
 | `desktop/src-tauri/src/telemetry.rs` | Opt-in anonymous token counts: event builder, disk queue (cap 500), retry (on the next counted event, or every 15 min), local running totals, consent. Asked once, by the `#share-ask` dialog in the main window on first open; its text must match the `Event` fields. Sending more, or more often, needs a higher `SHARE_QUESTION` in `settings.rs`, which asks everyone who said yes again. Sends nothing unless `settings.sharing() == Some(true)` |
+| `desktop/src-tauri/src/claude_code.rs`, `desktop/src/claude-code.js` | Energy tab card: last 7 days of Claude Code tokens. Reads `~/.claude/projects` only when the user clicks Show; returns numbers only, saves and sends nothing. Compiles in `claude-plugin/prices.json` |
 | `desktop/src-tauri/src/matrix.rs` | Dev-only widget trace (`ECOPROMPT_MATRIX=1`), roles/sizes/lengths only; see `desktop/docs/WIDGET-MATRIX.md` |
 | `desktop/src-tauri/src/lib.rs` | Tray, hotkey, toast window, commands, diagnostics. Mac behavior: closing the window hides it and the Dock icon STAYS by default (opt-in Settings checkbox `hide_dock_when_closed` makes it menu-bar only), macOS `Reopen` and the single-instance plugin bring the window back, first launch shows a welcome toast |
 
@@ -145,7 +147,7 @@ CI=true npm run tauri build -- --target universal-apple-darwin   # Mac .dmg (CI=
 
 ## Claude Code plugin (`claude-plugin/`)
 
-Separate from the extension and the desktop app. Plain Node, no dependencies. `hooks/rules.txt` is what Claude is told at the start of a chat, `scripts/size-note.mjs` the size note, `scripts/receipt.mjs` the receipt (blocks its own command so it uses no tokens), `scripts/usage.mjs` the price table and counting.
+Separate from the extension and the desktop app. Plain Node, no dependencies. `hooks/rules.txt` is what Claude is told at the start of a chat, `scripts/size-note.mjs` the size note, `scripts/receipt.mjs` the receipt (blocks its own command so it uses no tokens), `scripts/usage.mjs` the counting, `prices.json` the prices (the desktop app uses the same file).
 
 - Never print, store or send chat text: numbers, model names and times only. No network calls.
 - Never claim savings that `bench/run.mjs` has not shown. Do not add output squeezing without measuring total cost: see its README.
