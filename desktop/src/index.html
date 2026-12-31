@@ -12,6 +12,8 @@
   <script src="vendor/optimizer/token-counter.js"></script>
   <script src="vendor/optimizer/prompt-optimizer.js"></script>
   <script src="vendor/optimizer/prompt-generator.js"></script>
+  <script src="vendor/optimizer/short-answers.js"></script>
+  <script src="vendor/optimizer/light-tip.js"></script>
   <script type="module" src="main.js"></script>
 </head>
 <body>
@@ -79,6 +81,7 @@
               <span class="muted"><span id="token-label">Tokens</span> <b id="live-tokens" aria-live="polite" aria-labelledby="token-label">0</b></span>
             </div>
             <textarea id="input" class="textarea" rows="10" placeholder="Paste or type your prompt…"></textarea>
+            <label class="check"><input id="short-toggle" type="checkbox" /> <span>Ask for short answers</span></label>
             <button id="optimize" class="btn" type="button">Optimize <kbd id="kbd">⌘↵</kbd></button>
           </section>
 
@@ -91,6 +94,8 @@
             <div class="eco-trim" id="trim" aria-hidden="true"></div>
             <p class="saved-note" id="saved-note" hidden><b></b><span></span></p>
             <p class="muted" id="spelling" hidden></p>
+            <p class="muted" id="short-note" hidden></p>
+            <p class="muted" id="light-tip" hidden></p>
 
             <div class="statgrid">
               <div class="stat"><span class="muted">Original</span><b id="tok-before">—</b></div>
@@ -151,6 +156,23 @@
             <ul class="datalist" id="e-apps"><li class="muted">Waiting for the first sample…</li></ul>
           </section>
         </div>
+        <section class="card" id="cc-card">
+          <div class="card-head">
+            <span class="label">Claude Code, last 7 days</span>
+            <button id="cc-show" class="ghost" type="button">Show</button>
+          </div>
+          <p class="muted" id="cc-about">See where your Claude Code tokens went. When you click Show, EcoPrompt opens the chat files Claude Code keeps on this computer and uses only the token counts, model names and times. Nothing is saved or sent.</p>
+          <div id="cc-result" hidden>
+            <ul class="datalist">
+              <li><b>Total at API list prices (estimate)</b><b id="cc-cost">—</b></li>
+              <li><span>Re-reading the chat</span><span id="cc-reread">—</span></li>
+              <li><span>New text, files and results</span><span id="cc-fresh">—</span></li>
+              <li><span>Claude&rsquo;s answers, with thinking</span><span id="cc-answers">—</span></li>
+            </ul>
+          </div>
+          <p id="cc-msg" class="muted" role="status" aria-live="polite"></p>
+        </section>
+
         <p class="muted note">Estimate from CPU use, not a power meter. Water is what it takes to make that electricity, at 1.8 liters per kWh. Browser power includes everything in the browser; the EcoPrompt Chrome extension gives the per-site AI breakdown inside Chrome.</p>
       </div>
 

@@ -62,7 +62,8 @@ $('theme-auto').addEventListener('change', (e) => {
 
 // ── Optimizer ────────────────────────────────────────────────────────────────
 
-let lastOptimized = '';
+let lastOptimized = '';   // what is shown and copied, with the short-answer line if it is on
+let lastRun = null;       // { original, optimized } from the optimizer alone
 let debounceId = null;
 let copyTimer = null;
 
@@ -92,12 +93,22 @@ function showSpelling(original) {
   $('spelling').hidden = !typos.length;
 }
 
+// The savings and shared counts always use the optimizer's text, without the added line.
+function showOutput() {
+  if (!lastRun) return;
+  const { text, note } = EcoShortAnswers.apply(lastRun.original, lastRun.optimized, $('short-toggle').checked);
+  lastOptimized = text;
+  $('output').textContent = text;
+  $('short-note').textContent = note;
+  $('short-note').hidden = !note;
+}
+
 function onOptimize() {
   const original = $('input').value.trim();
   if (!original) return;
   const { optimized, stats: s } = window.EcoPromptOptimizer.getOptimizationStats(original);
-  lastOptimized = optimized;
-  $('output').textContent = optimized;
+  lastRun = { original, optimized };
+  showOutput();
   $('tok-before').textContent = s.originalTokens;
   $('tok-after').textContent = s.optimizedTokens;
   $('tok-saved').textContent = s.tokensSaved;
@@ -111,10 +122,15 @@ function onOptimize() {
   $('co2').textContent = f.co2;
   EcoFootprint.showSavings($('saved-note'), s);
   showSpelling(original);
+  window.EcoLightTip.show($('light-tip'), original);
   $('result').classList.remove('hidden');
   ecoRecordUse({ original, optimized, source: 'app', outcome: 'optimized' });
 }
 $('optimize').addEventListener('click', onOptimize);
+const showShort = async () => { $('short-toggle').checked = await ecoGetShortAnswers(); showOutput(); };
+$('short-toggle').addEventListener('change', (e) => { showOutput(); ecoSetShortAnswers(e.target.checked); });
+chrome.storage.onChanged.addListener((c, area) => { if (area === 'local' && c.ecoPromptShortAnswers) showShort(); });
+showShort();
 window.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !$('view-optimizer').hidden) { e.preventDefault(); onOptimize(); }
 });

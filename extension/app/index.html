@@ -68,6 +68,7 @@
               <span class="muted"><span id="token-label">Tokens</span> <b id="live-tokens" aria-live="polite" aria-labelledby="token-label">0</b></span>
             </div>
             <textarea id="input" class="textarea" rows="10" placeholder="Paste or type your prompt…"></textarea>
+            <label class="check"><input id="short-toggle" type="checkbox" /> <span>Ask for short answers</span></label>
             <button id="optimize" class="btn" type="button">Optimize <kbd id="kbd">⌘↵</kbd></button>
           </section>
 
@@ -80,6 +81,8 @@
             <div class="eco-trim" id="trim" aria-hidden="true"></div>
             <p class="saved-note" id="saved-note" hidden><b></b><span></span></p>
             <p class="muted" id="spelling" hidden></p>
+            <p class="muted" id="short-note" hidden></p>
+            <p class="muted" id="light-tip" hidden></p>
 
             <div class="statgrid">
               <div class="stat"><span class="muted">Original</span><b id="tok-before">—</b></div>
@@ -319,6 +322,8 @@
   <script src="../lib/token-counter.js"></script>
   <script src="../lib/prompt-optimizer.js"></script>
   <script src="../lib/prompt-generator.js"></script>
+  <script src="../lib/short-answers.js"></script>
+  <script src="../lib/light-tip.js"></script>
   <script src="../lib/footprint.js"></script>
   <script src="../lib/record-use.js"></script>
   <script src="../lib/consent.js"></script>

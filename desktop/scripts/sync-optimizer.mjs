@@ -13,6 +13,8 @@ export const FILES = [
   'token-counter.js',
   'prompt-optimizer.js',
   'prompt-generator.js',
+  'short-answers.js',
+  'light-tip.js',
 ];
 
 const here = dirname(fileURLToPath(import.meta.url));

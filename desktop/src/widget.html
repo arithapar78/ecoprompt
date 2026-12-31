@@ -11,6 +11,8 @@
   <script src="vendor/optimizer/token-counter.js"></script>
   <script src="vendor/optimizer/prompt-optimizer.js"></script>
   <script src="vendor/optimizer/prompt-generator.js"></script>
+  <script src="vendor/optimizer/short-answers.js"></script>
+  <script src="vendor/optimizer/light-tip.js"></script>
   <script type="module" src="widget.js"></script>
 </head>
 <body class="w collapsed">
@@ -31,12 +33,15 @@
 
     <button id="w-grab" class="ghost" type="button">Add the text from my text box &amp; optimize</button>
     <textarea id="w-input" class="textarea w-ta" placeholder="Type or paste your prompt…" spellcheck="false"></textarea>
+    <label class="check"><input id="w-short" type="checkbox" /> <span>Ask for short answers</span></label>
     <button id="w-opt" class="btn" type="button">Optimize <kbd id="w-kbd">⌘↵</kbd></button>
 
     <div id="w-result" class="result" hidden>
       <div id="w-out" class="output w-out"></div>
       <div class="eco-trim" id="w-trim" aria-hidden="true"></div>
       <p class="saved-note" id="w-saved" hidden><b></b><span></span></p>
+      <p class="muted short-note" id="w-short-note" hidden></p>
+      <p class="muted short-note" id="w-light-tip" hidden></p>
       <div class="r-row">
         <span id="w-stat" class="saved"></span>
         <span class="r-actions">

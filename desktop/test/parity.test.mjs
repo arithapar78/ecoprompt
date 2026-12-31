@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 const here = dirname(fileURLToPath(import.meta.url));
 const ORIG = join(here, '..', '..', 'extension', 'lib');
 const VEND = join(here, '..', 'src', 'vendor', 'optimizer');
-const FILES = ['prompt-rules-db.js', 'token-counter.js', 'prompt-optimizer.js', 'prompt-generator.js'];
+const FILES = ['prompt-rules-db.js', 'token-counter.js', 'prompt-optimizer.js', 'prompt-generator.js', 'short-answers.js', 'light-tip.js'];
 
 function load(dir) {
   const sandbox = { window: {}, console };
