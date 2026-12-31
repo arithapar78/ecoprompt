@@ -10,13 +10,13 @@ const LEGACY_ACTION = "optimize";
 
 // Estimates, the same as WH_PER_TOKEN and LITERS_WATER_PER_KWH in
 // extension/lib/prompt-optimizer.js, so every EcoPrompt number agrees (tested).
-const WH_PER_TOKEN = 0.001;
+const WH_PER_TOKEN = 0.000015; // for the AI to read one token
 const LITERS_WATER_PER_KWH = 1.8;
 function savingsEstimate(tokensSaved) {
   const wh = tokensSaved * WH_PER_TOKEN;
   return {
     estimatedEnergyWhSaved: parseFloat(wh.toFixed(4)),
-    estimatedWaterMlSaved: parseFloat((wh * LITERS_WATER_PER_KWH).toFixed(2)) // liters per kWh = mL per Wh
+    estimatedWaterMlSaved: parseFloat((wh * LITERS_WATER_PER_KWH).toFixed(4)) // liters per kWh = mL per Wh
   };
 }
 
