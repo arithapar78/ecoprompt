@@ -78,6 +78,7 @@ async function onOptimize() {
     $('co2').textContent = f.co2;
     showSavings($('saved-note'), s);
     showSpelling(original);
+  window.EcoLightTip.show($('light-tip'), original);
     $('result').classList.remove('hidden');
     // Counts only, and only sent if the user opted in (Rust decides).
     recordUse({ original, optimized, source: 'app', outcome: 'optimized' });

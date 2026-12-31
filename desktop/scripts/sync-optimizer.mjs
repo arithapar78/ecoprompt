@@ -14,6 +14,7 @@ export const FILES = [
   'prompt-optimizer.js',
   'prompt-generator.js',
   'short-answers.js',
+  'light-tip.js',
 ];
 
 const here = dirname(fileURLToPath(import.meta.url));

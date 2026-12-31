@@ -84,6 +84,7 @@ async function onOptimize() {
     optimized = out;
     inputAtOptimize = $('w-input').value;
     showOutput();
+    window.EcoLightTip.show($('w-light-tip'), inputAtOptimize);
     $('w-stat').textContent = s.tokensSaved > 0
       ? `−${s.tokensSaved} tokens · ${s.percentReduction}% shorter`
       : 'Already lean';

@@ -33,6 +33,9 @@ jobs:
       - name: Short answers test
         run: node extension/test/short-answers.js
 
+      - name: Lighter model tip test
+        run: node extension/test/light-tip.js
+
       - name: Extension sampling test
         run: node extension/test/sampling-fidelity.js
 

@@ -19,7 +19,7 @@ function check(ok, name, detail = '') {
 const squash = (s) => s.replace(/<!--[^]*?-->/g, '').replace(/\s+/g, ' ').trim();
 
 // 1. The optimizer: same files, byte for byte.
-for (const f of ['prompt-rules-db.js', 'token-counter.js', 'prompt-optimizer.js', 'prompt-generator.js', 'short-answers.js']) {
+for (const f of ['prompt-rules-db.js', 'token-counter.js', 'prompt-optimizer.js', 'prompt-generator.js', 'short-answers.js', 'light-tip.js']) {
   check(ext(`lib/${f}`) === desk(`vendor/optimizer/${f}`), `optimizer file ${f} is identical`, 'commit it, then run `npm run sync:optimizer` in desktop/');
 }
 
