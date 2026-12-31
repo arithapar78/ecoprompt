@@ -1,0 +1,13 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "matcher": "startup|clear|compact", "hooks": [{ "type": "command", "command": "cat \"${CLAUDE_PLUGIN_ROOT}/hooks/rules.txt\"", "timeout": 5 }] }
+    ],
+    "Stop": [
+      { "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/size-note.mjs", "${CLAUDE_PLUGIN_DATA}"], "timeout": 10 }] }
+    ],
+    "UserPromptExpansion": [
+      { "matcher": "ecoprompt:receipt", "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/receipt.mjs"], "timeout": 60 }] }
+    ]
+  }
+}

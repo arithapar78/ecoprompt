@@ -142,3 +142,11 @@ CI=true npm run tauri build -- --target universal-apple-darwin   # Mac .dmg (CI=
 **Release flow.** `npm run version:set -- X.Y.Z` (package.json is the version source), commit, then `git tag desktop-vX.Y.Z && git push origin desktop-vX.Y.Z`. `.github/workflows/desktop-release.yml` builds the Mac universal `.dmg` and Windows NSIS `-setup.exe` (no `.msi`: WiX rejects hyphenated versions like `0.3.0-beta`), the Linux `.AppImage` + `.deb`, creates a draft GitHub Release with `SHA256SUMS.txt`, opens and checks every package (`desktop/scripts/verify-release.mjs`: version inside, checksums, update signatures, `latest.json`), then **publishes** it automatically (a hyphenated version is published as a prerelease). Builds are unsigned (`desktop/docs/INSTALL-UNSIGNED.md`). The download buttons on learntav.com are live (`COMING_SOON` is `false` in `Website/assets/js/ecoprompt-download.js`, a separate repo, `arithapar78/learntav`) and always offer the newest published `desktop-v*` release, so a release needs no website change.
 
 **Repo note.** This repo is now `arithapar78/ecoprompt` on GitHub (the old `power-tracker-v3` name redirects).
+
+## Claude Code plugin (`claude-plugin/`)
+
+Separate from the extension and the desktop app. Plain Node, no dependencies. `hooks/rules.txt` is what Claude is told at the start of a chat, `scripts/size-note.mjs` the size note, `scripts/receipt.mjs` the receipt (blocks its own command so it uses no tokens), `scripts/usage.mjs` the price table and counting.
+
+- Never print, store or send chat text: numbers, model names and times only. No network calls.
+- Never claim savings that `bench/run.mjs` has not shown. Do not add output squeezing without measuring total cost: see its README.
+- Test: `node --test claude-plugin/test/plugin.test.mjs` and `claude plugin validate ./claude-plugin --strict`.

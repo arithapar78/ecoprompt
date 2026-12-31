@@ -36,6 +36,9 @@ jobs:
       - name: Extension matches the desktop app
         run: node extension/test/desktop-parity.js
 
+      - name: Claude Code plugin tests
+        run: node --test claude-plugin/test/plugin.test.mjs
+
       - name: Desktop tests
         working-directory: desktop
         run: |
