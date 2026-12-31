@@ -2,12 +2,12 @@
 // Uses your Claude plan or API credit. From the repo folder, signed in to Claude Code:
 //   node claude-plugin/bench/run.mjs            48 runs (8 jobs x 2 x 3)
 //   node claude-plugin/bench/run.mjs --once     16 runs, a rough first look
-// Each run stops at about $0.50. Works on copies in the system temp folder (left there; the system
+// Plus one tiny warm-up run. Each run stops at about $0.50. Four jobs run at a time. Works on copies in the system temp folder (left there; the system
 // clears them); never touches your files. Prints numbers only.
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const plugin = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -44,7 +44,12 @@ const JOBS = [
     ok: says(/prompt-optimizer/, /prompt-rules-db/, /sync|parity|npm test/i) },
 ];
 
-function once(job, withPlugin) {
+const claude = (args, cwd) => new Promise(done => {
+  const p = execFile('claude', args, { cwd, encoding: 'utf8', timeout: 600000, maxBuffer: 1 << 26 }, (error, stdout, stderr) => done({ error, stdout, stderr }));
+  p.stdin.end();
+});
+
+async function once(job, withPlugin) {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'eco-bench-')));
   if (job.files) for (const [f, s] of Object.entries(job.files)) fs.writeFileSync(path.join(dir, f), s);
   else {
@@ -55,7 +60,7 @@ function once(job, withPlugin) {
   const args = ['-p', job.ask, '--model', MODEL, '--output-format', 'json', '--no-session-persistence', '--max-budget-usd', '0.50',
     '--permission-mode', 'acceptEdits', '--allowedTools', 'Read,Edit,Write,Grep,Glob,Bash(node *),Bash(ls *),Bash(grep *),Bash(cat *)'];
   if (withPlugin) args.push('--plugin-dir', plugin);
-  const r = spawnSync('claude', args, { cwd: dir, encoding: 'utf8', timeout: 600000, stdio: ['ignore', 'pipe', 'pipe'] });
+  const r = await claude(args, dir);
   let j;
   try { j = JSON.parse(r.stdout); } catch { throw new Error('Claude Code gave no result: ' + String(r.stderr || r.error).slice(0, 300)); }
   if (!j.total_cost_usd) throw new Error('Claude Code did not run: ' + String(j.result).slice(0, 300));
@@ -64,13 +69,18 @@ function once(job, withPlugin) {
 
 const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
 const rows = [];
-for (let i = 0; i < REPEATS; i++) for (const job of JOBS) {
-  for (const on of Math.random() < 0.5 ? [true, false] : [false, true]) {
-    const r = once(job, on);
+// The first run of the day pays to store Claude Code's own instructions; later runs reuse them.
+// One tiny uncounted run first, so that cost does not land on one side by luck.
+await once({ ask: 'Reply with ok.', files: {}, ok: () => true }, false);
+const queue = Array.from({ length: REPEATS }, () => JOBS).flat();
+async function worker() {
+  for (let job; (job = queue.shift());) for (const on of Math.random() < 0.5 ? [true, false] : [false, true]) {
+    const r = await once(job, on);
     rows.push({ job: job.name, on, ...r });
     console.log(`${job.name.padEnd(14)} ${on ? 'with   ' : 'without'} $${r.cost.toFixed(4)}  ${r.turns} turns  ${r.out} written  ${r.ok ? 'correct' : 'WRONG'}`);
   }
 }
+await Promise.all([worker(), worker(), worker(), worker()]);
 const side = on => rows.filter(r => r.on === on);
 const sum = (on, k) => side(on).reduce((a, r) => a + Number(r[k]), 0);
 const change = k => (100 * (sum(true, k) / sum(false, k) - 1)).toFixed(1) + '%';
